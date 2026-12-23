@@ -1,0 +1,45 @@
+const meals=['早餐','午餐','晚餐'], tags=['清淡','香辣','快手','外食','家常','甜口']
+function date(d=new Date(),offset=0){
+ let t=new Date(d.getFullYear(),d.getMonth(),d.getDate()+offset,12)
+ return [t.getFullYear(),String(t.getMonth()+1).padStart(2,'0'),String(t.getDate()).padStart(2,'0')].join('-')
+}
+function fresh(){
+ return {version:1,days:3,history:{},dishes:'鸡蛋三明治 蓝莓酸奶 葱花蛋饼 番茄牛腩饭 照烧鸡腿饭 麻婆豆腐 清炒虾仁 南瓜浓汤 番茄炒蛋'.split(' ').map((name,i)=>({
+ id:i+1,name,pic:i,slots:[[0],[0],[0],[1],[1,2],[1,2],[1,2],[0,2],[1,2]][i],
+ tags:[[2],[0,2,5],[2,4],[4],[3],[1,4],[0],[0,5],[2,4]][i],note:'',fav:false}))}
+}
+function options(db,key,i,tag=-1){
+ const day=db.history[key],current=day[i]
+ let pool=db.dishes.filter(d=>d.slots.includes(i)&&(tag<0||d.tags.includes(tag)))
+ function prefer(fn){const next=pool.filter(fn);if(next.length)pool=next}
+ prefer(d=>!day.some((r,j)=>j!==i&&r?.id===d.id))
+ prefer(d=>d.id!==current?.id)
+ for(let n=1;n<=db.days;n++){
+  const old=db.history[date(new Date(key+'T12:00:00'),-n)]
+  if(old)prefer(d=>!old.some(r=>r?.id===d.id))
+ }
+ return pool
+}
+function assign(day,i,d){
+ day[i]={id:d.id,name:d.name,lock:false,ate:false}
+}
+function fill(db,key,tag=-1,only=-1,missing=false){
+ const day=db.history[key] ||= [null,null,null]
+ let count=0
+ for(let i=0;i<3;i++){
+  if((only>=0&&i!==only)||day[i]?.lock||day[i]?.ate||(missing&&day[i]))continue
+  const pool=options(db,key,i,tag)
+  const d=pool[Math.floor(Math.random()*pool.length)]
+  if(d&&d.id!==day[i]?.id){assign(day,i,d);count++}
+ }
+ return count
+}
+function valid(o){
+ const id=Number.isSafeInteger,str=x=>typeof x==='string',bool=x=>typeof x==='boolean'
+ const list=(a,n)=>Array.isArray(a)&&a.every(i=>id(i)&&i>=0&&i<n)
+ return o?.version===1&&[0,3,5,7].includes(o.days)&&Array.isArray(o.dishes)&&
+ new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,tags.length)&&
+ (d.pic===null||(id(d.pic)&&d.pic>=0&&d.pic<9)||(str(d.pic)&&/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(d.pic))))&&
+ o.history&&Object.getPrototypeOf(o.history)===Object.prototype&&Object.entries(o.history).every(([k,a])=>/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(a)&&a.length===3&&a.every(r=>r===null||(id(r.id)&&str(r.name)&&bool(r.ate)&&bool(r.lock))))
+}
+if(typeof module!=='undefined')module.exports={fresh,date,options,assign,fill,valid}

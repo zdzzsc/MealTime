@@ -19,3 +19,33 @@ assert.equal(options(db,k,0,1).length,0)
 db.dishes=[]
 assert.equal(fill(db,k),0)
 console.log('Meal tests passed')
+
+const {pick,upgrade}=require('./src/main/assets/model')
+const oldMenu=upgrade(fresh())
+assert.equal(oldMenu.capacity,1024)
+assert.equal(oldMenu.weight,2)
+const pair=[{fav:true},{fav:false}]
+assert.equal(pick(pair,2,()=>0.66),pair[0])
+assert.equal(pick(pair,2,()=>0.67),pair[1])
+assert.equal(pick(pair,1,()=>0.55),pair[1])
+fill(oldMenu,k)
+assert.deepEqual(options(oldMenu,k,0,-1,true),[])
+oldMenu.dishes[0].fav=true
+assert.equal(options(oldMenu,k,0,-1,true)[0].id,1)
+oldMenu.labels.push('自定义')
+oldMenu.dishes[0].tags.push(6)
+assert(valid(oldMenu))
+global.date=date
+const {summary}=require('./src/main/assets/extras')
+for(let i=0;i<8;i++){
+ const key=date(new Date(2026,0,1),i)
+ fill(oldMenu,key)
+ oldMenu.history[key][1].ate=true
+}
+const stats=summary(oldMenu,'2026-01-08',7)
+assert.equal(stats.total,7)
+assert.equal(stats.longest,7)
+assert.deepEqual(stats.slots,[0,7,0])
+assert.equal(stats.scheduled,21)
+assert.equal(summary(oldMenu,'2026-01-08',0).total,8)
+console.log('Preferences and statistics passed')

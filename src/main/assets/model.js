@@ -8,9 +8,20 @@ function fresh(){
  id:i+1,name,pic:i,slots:[[0],[0],[0],[1],[1,2],[1,2],[1,2],[0,2],[1,2]][i],
  tags:[[2],[0,2,5],[2,4],[4],[3],[1,4],[0],[0,5],[2,4]][i],note:'',fav:false}))}
 }
-function options(db,key,i,tag=-1){
+
+function upgrade(o){
+ o.labels??=tags.slice()
+ o.weight??=2
+ o.capacity??=1024
+ return o
+}
+function pick(pool,weight,random=Math.random){
+ let ticket=random()*pool.reduce((n,d)=>n+(d.fav?weight:1),0)
+ return pool.find(d=>(ticket-=d.fav?weight:1)<0)
+}
+function options(db,key,i,tag=-1,favs=false){
  const day=db.history[key],current=day[i]
- let pool=db.dishes.filter(d=>d.slots.includes(i)&&(tag<0||d.tags.includes(tag)))
+ let pool=db.dishes.filter(d=>(!favs||d.fav)&&d.slots.includes(i)&&(tag<0||d.tags.includes(tag)))
  function prefer(fn){const next=pool.filter(fn);if(next.length)pool=next}
  prefer(d=>!day.some((r,j)=>j!==i&&r?.id===d.id))
  prefer(d=>d.id!==current?.id)
@@ -23,13 +34,13 @@ function options(db,key,i,tag=-1){
 function assign(day,i,d){
  day[i]={id:d.id,name:d.name,lock:false,ate:false}
 }
-function fill(db,key,tag=-1,only=-1,missing=false){
+function fill(db,key,tag=-1,only=-1,missing=false,favs=false){
  const day=db.history[key] ||= [null,null,null]
  let count=0
  for(let i=0;i<3;i++){
   if((only>=0&&i!==only)||day[i]?.lock||day[i]?.ate||(missing&&day[i]))continue
-  const pool=options(db,key,i,tag)
-  const d=pool[Math.floor(Math.random()*pool.length)]
+  const pool=options(db,key,i,tag,favs)
+  const d=pick(pool,db.weight||2)
   if(d&&d.id!==day[i]?.id){assign(day,i,d);count++}
  }
  return count
@@ -37,9 +48,12 @@ function fill(db,key,tag=-1,only=-1,missing=false){
 function valid(o){
  const id=Number.isSafeInteger,str=x=>typeof x==='string',bool=x=>typeof x==='boolean'
  const list=(a,n)=>Array.isArray(a)&&a.every(i=>id(i)&&i>=0&&i<n)
+ if(!o||typeof o!=='object')return false
+ upgrade(o)
+ if(!Array.isArray(o.labels)||!o.labels.every(t=>str(t)&&t.trim()&&t.length<=40)||!id(o.capacity)||o.capacity<1||o.capacity>65536||!id(o.weight)||o.weight<1||o.weight>10)return false
  return o?.version===1&&[0,3,5,7].includes(o.days)&&Array.isArray(o.dishes)&&
- new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,tags.length)&&
- (d.pic===null||(id(d.pic)&&d.pic>=0&&d.pic<9)||(str(d.pic)&&/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(d.pic))))&&
+ new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,o.labels.length)&&
+ (d.pic===null||(id(d.pic)&&d.pic>=0&&d.pic<9)||(str(d.pic)&&(/^[a-f0-9]{64}[.]jpg$/.test(d.pic)||/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(d.pic)))))&&
  o.history&&Object.getPrototypeOf(o.history)===Object.prototype&&Object.entries(o.history).every(([k,a])=>/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(a)&&a.length===3&&a.every(r=>r===null||(id(r.id)&&str(r.name)&&bool(r.ate)&&bool(r.lock))))
 }
-if(typeof module!=='undefined')module.exports={fresh,date,options,assign,fill,valid}
+if(typeof module!=='undefined')module.exports={upgrade,pick,fresh,date,options,assign,fill,valid}

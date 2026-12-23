@@ -26,12 +26,13 @@ function ask(message,fn){
  $('#yes').onclick=()=>{let pending=restoring;restoring=false;closeBox();fn();if(pending&&window.Device)Device.discard()}
 }
 function back(){if(!modal.hidden)closeBox();else if(page===4)go(originPage);else if(page)go(0);else return false;return true}
+let lastPoll=Date.now()
 function tick(){
- if(date()===key)return
+ if(date()===key){if(window.Device&&document.visibilityState==="visible"&&Date.now()-lastPoll>3600000){lastPoll=Date.now();Device.check(false)}return}
  selected=key=date();preferences.fill(-1);undo=null;onlyFav=false;tag=-1;closeBox();startDay(db,key);save()
  if(page!==4)render()
 }
-function go(n){closeBox();page=n;render();window.scrollTo(0,0)}
+function go(n){if(page===4&&window.Device)Device.cancelPhoto();closeBox();page=n;render();window.scrollTo(0,0)}
 const icons=['M3 11L12 3L21 11V21H15V14H9V21H3Z','M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M3 5H21V21H3ZM7 3V8M17 3V8M3 11H21M8 16H12','M7 8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M3 22q0 -8 9 -8t9 8']
 icons[5]='M3 3V21H22M8 17V11M13 17V5M18 17V8'
 function render(){

@@ -74,7 +74,7 @@ public class Main extends Activity {
     File images;
     final Object ioLock=new Object();
     volatile boolean importing=false;
-    static final int META_LIMIT=Integer.MAX_VALUE-8;
+    static final long META_LIMIT=Math.max(40L*1024*1024,Runtime.getRuntime().maxMemory()/12);
     static boolean photoName(String name){return name.matches("[0-9a-f]{64}[.]jpg");}
     Set<String> refs(String json)throws Exception{
         JSONArray dishes=new JSONObject(json).getJSONArray("dishes");
@@ -157,6 +157,7 @@ public class Main extends Activity {
         @JavascriptInterface public void configure(int i,boolean b){updates.configure(i,b);}
         @JavascriptInterface public void check(boolean manual){updates.check(manual);}
         @JavascriptInterface public long lastCheck(){return updates.last();}
+        @JavascriptInterface public void cancelPhoto(){pending=null;discard();}
         @JavascriptInterface public void selectOriginal(){runOnUiThread(()->pick(4));}
         @JavascriptInterface public void clean(){
             runOnUiThread(()->web.clearCache(true));
@@ -194,7 +195,7 @@ public class Main extends Activity {
         @JavascriptInterface public boolean save(String s){
             synchronized(ioLock){
                 byte[] data=s.getBytes(StandardCharsets.UTF_8);
-                if(data.length>META_LIMIT)return false;
+                
                 Set<String> names;
                 try{
                     names=refs(s);

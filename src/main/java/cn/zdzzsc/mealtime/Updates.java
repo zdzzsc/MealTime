@@ -65,7 +65,7 @@ final class Updates {
         if(!busy.compareAndSet(false,true)){if(manual)host.tell("正在检查");return;}
         if(manual)host.tell("正在检查更新");
         new Thread(()->{
-            File part=new File(apk.getParentFile(),"incoming.tmp");
+            File part=new File(apk.getParentFile(),"incoming.apk");
             try{
                 if(!manual&&setting(1)&&!wireless())return;
                 prefs.edit().putLong("attempt",now).apply();

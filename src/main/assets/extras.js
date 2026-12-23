@@ -1,6 +1,6 @@
 let originPage=0,onlyFav=false,period=30,restoring=false
 function controls(){
- return `<section><h3>收藏优先推荐</h3><p>在符合防重复和偏好的候选中，每道收藏菜的抽取权重是普通菜的 ${db.weight} 倍。换菜和转盘同步生效。</p>
+ return `<section><h3>收藏优先推荐</h3><p>在符合防重复和偏好的候选中，每道收藏菜的抽取权重是普通菜的 ${db.weight} 倍。换菜和抽卡同步生效。</p>
  <input type="range" min="1" max="10" value="${db.weight}" oninput="$('#weight').textContent=this.value+' 倍'" onchange="db.weight=+this.value;save();settings()"><b id="weight">${db.weight} 倍</b></section>
  <section><div class="row"><h3>偏好标签</h3>${chip('＋ 新增','labelBox()')}</div><p>点击标签修改或删除</p><div class="wrap">${db.labels.map((t,i)=>chip(esc(t),'labelBox('+i+')')).join('')}</div></section>
  `

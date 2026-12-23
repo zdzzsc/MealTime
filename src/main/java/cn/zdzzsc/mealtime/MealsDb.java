@@ -30,18 +30,28 @@ final class MealsDb {
         JSONObject days=(JSONObject)data.remove("history");
         sql.beginTransaction();
         try{
-            sql.execSQL("DELETE FROM records");
+            Set<String> stale=new HashSet<>();
+            try(Cursor c=sql.rawQuery("SELECT k FROM records",null)){
+                while(c.moveToNext())stale.add(c.getString(0));
+            }
+            stale.remove("settings");
             add("settings",data.toString());
             for(int i=0;i<dishes.length();i++){
                 JSONObject d=dishes.getJSONObject(i);
-                add("dish:"+d.getLong("id"),d.toString());
+                String key="dish:"+d.getLong("id");
+                stale.remove(key);
+                add(key,d.toString());
             }
             for(Iterator<String> it=days.keys();it.hasNext();){
                 String k=it.next();
+                stale.remove("day:"+k);
                 add("day:"+k,days.getJSONArray(k).toString());
             }
+            for(String k:stale)sql.delete("records","k=?",new String[]{k});
             sql.setTransactionSuccessful();
         }finally{sql.endTransaction();}
     }
-    private void add(String k,String v){sql.execSQL("INSERT INTO records VALUES(?,?)",new Object[]{k,v});}
+    private void add(String k,String v){
+        sql.execSQL("INSERT OR REPLACE INTO records(k,v) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM records WHERE k=? AND v=?)",new Object[]{k,v,k,v});
+    }
 }

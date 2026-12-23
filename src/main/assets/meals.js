@@ -122,20 +122,20 @@ function planStep(i,j,n){
  else if(n<0&&idx>=0)p.splice(idx,1)
  save();planBox(i)
 }
-function applyPlan(i){mutate(()=>{if(roll(db,key,i,pref(i)))info('部分分类没有可用菜品')})}
+function applyPlan(i){if(done(today()[i]))return info('请先取消完成本餐');mutate(()=>{if(roll(db,key,i,pref(i)))info('部分分类没有可用菜品')})}
 
 function drawBox(i=-1,avoid=true){
  clearTimeout(drawTimer)
  box(`<div class="row"><h2>今天吃什么？</h2><button onclick="closeBox()">关闭</button></div>
  <div class="wrap">${['全部',...meals].map((s,j)=>chip(s,'drawBox('+(j-1)+','+avoid+')',i===j-1)).join('')}</div>
  <div class="row">${chip('只看收藏','onlyFav=!onlyFav;drawBox('+i+','+avoid+')',onlyFav)}${chip('智能防重复','drawBox('+i+','+!avoid+')',avoid)}</div>
- <details><summary>指定候选或临时输入</summary><input id="temp" placeholder="自定义选项，用逗号分隔"><div id="choices"></div></details>
+ <details><summary>指定候选或临时输入</summary><input id="temp" ${disabled(onlyFav)} placeholder="${onlyFav?'仅从收藏抽取':'自定义选项，用逗号分隔'}"><div id="choices"></div></details>
  <div id="drawcard" class="center">⚄</div><p id="poolSize"></p><button id="draw" class="primary">开始抽取</button><div id="take"></div>`)
  const base=options(db,key,i,{...pref(i),avoid:false,allowExisting:true})
  $('#choices').innerHTML=base.map(d=>`<label><input type="checkbox" value="${d.id}">${esc(d.name)}</label>`).join('')
  const pool=()=>{
   const ids=[...modal.querySelectorAll('input:checked')].map(e=>+e.value)
-  const tmp=$('#temp').value.split(/[,，、]/).map(t=>t.trim()).filter(Boolean).map(name=>({name,pic:null}))
+  const tmp=onlyFav?[]:$('#temp').value.split(/[,，、]/).map(t=>t.trim()).filter(Boolean).map(name=>({name,pic:null}))
   const pool=options(db,key,i,{...pref(i),avoid,allowExisting:true,exclude:ids.length?base.filter(d=>!ids.includes(d.id)).map(d=>d.id):[]})
   return [...(ids.length||!tmp.length?pool:[]),...tmp]
  }
@@ -187,7 +187,7 @@ function viewPhoto(){
  box(`<div class="row"><b>原图 · 双指缩放</b><button onclick="closeBox()">关闭</button></div><div class="zoom">${photo(draft)}</div>`)
 }
 function originalReady(name){
- if(page===4&&pendingPhoto===draft.id){draft.pic=name;editor()}
+ if(page===4&&pendingPhoto===draft.id){draft.pic=name;editor()}else Device.cancelPhoto()
 }
 function about(){
  return `<section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.2.0</p>

@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new version from main after signature verification
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -10,7 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: node test.js
+      - run: |
+          for script in src/main/assets/*.js; do node --check "$script"; done
+          node test.js
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -39,3 +46,21 @@ jobs:
           name: MealTime-release
           path: MealTime.apk
           if-no-files-found: error
+  publish:
+    needs: apk
+    if: github.ref == 'refs/heads/main' && inputs.publish
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MealTime-release
+      - name: Publish immutable version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(awk -F"'" '/versionName/{print $2}' build.gradle)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create "v$version" MealTime.apk --target "$GITHUB_SHA" --title "今日食光 v$version" --generate-notes

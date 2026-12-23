@@ -38,9 +38,9 @@ function options(db,key,i,{tag=-1,fav=false,cat='',avoid=true,exclude=[],skip=[]
  const day=db.history[key]||[[],[],[]]
  let pool=db.dishes.filter(d=>(!fav||d.fav)&&(i<0||d.slots.includes(i))&&(tag<0||d.tags.includes(tag))&&(!cat||d.cat===cat)&&!exclude.includes(d.id)&&(allowExisting||!day[i]?.some(r=>r.id===d.id)))
  function prefer(fn){const next=pool.filter(fn);if(next.length)pool=next}
- prefer(d=>!skip.includes(d.id))
  if(!avoid)return pool
  prefer(d=>!day.flat().some(r=>r.id===d.id))
+ prefer(d=>!skip.includes(d.id))
  for(let n=1;n<=db.days;n++){
   const old=db.history[date(new Date(key+'T12:00:00'),-n)]
   if(old)prefer(d=>!old.flat().some(r=>r.id===d.id))

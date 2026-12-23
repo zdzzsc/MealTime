@@ -34,7 +34,8 @@ assert.equal(s.slots[0],1)
 assert.equal(s.matched,2)
 db.mode=1
 startDay(db,'2026-01-02')
-assert.deepEqual(db.history['2026-01-02'],[[],[],[]])
+assert(db.history['2026-01-02'].some(m=>m.length))
+db.history['2026-01-02']=[[],[],[]]
 db.dishes[0].fav=true
 assert.deepEqual(options(db,'2026-01-02',0,{fav:true}).map(d=>d.id),[1])
 assert.equal(pick(db.dishes.slice(0,2),2,()=>0.66).id,1)

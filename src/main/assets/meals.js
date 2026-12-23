@@ -4,14 +4,12 @@ const count=m=>m.filter(r=>r.ate).length
 
 const disabled=b=>b?'disabled':''
 const chips=(items,fn,active)=>items.map((s,i)=>chip(esc(s),fn+'('+i+')',active===i)).join('')
-function setMode(n){db.mode=n;save();home()}
 function home(){
  main.innerHTML=`<header><div><h1>今日食光 ❧</h1><p><span id="clock"></span></p></div><div class="toast">• ◡ •</div></header>
- <div class="switch">${chips(['随机推荐','自定义'],'setMode',db.mode)}</div>
  <div class="row tools">${chip(onlyFav?'♥ 只看收藏':'临时偏好','prefs()',tag>=0||onlyFav||preferences.some(t=>t>=0))}${chip('搭配方案','planBox(0)')}${chip('⚄ 抽一张','drawBox()',true)}</div>
  ${today().every(done)?`<section class="dayDone"><h2>今天三餐已完成</h2><p>3 餐 · 实际吃了 ${today().reduce((sum,m)=>sum+count(m),0)} 道菜</p><progress max="3" value="3"></progress></section>`:''}
  ${today().map(mealPanel).join('')}
- ${db.mode||today().every(done)?'':'<button class="primary" onclick="reroll(-1)">全部换一换</button>'}`
+ ${today().every(done)?'':'<button class="primary" onclick="reroll(-1)">全部换一换</button>'}`
 }
 function plate(r,i,j){
  const d=dish(r.id),frozen=r.ate||r.lock||done(today()[i])
@@ -19,7 +17,7 @@ function plate(r,i,j){
  ${d?`<button class="heart" onclick="event.stopPropagation();favorite(${r.id})">${d.fav?'♥':'♡'}</button>`:''}</div>
  <div class="row"><b>${esc(r.name)}</b><button class="${r.ate?'active':''}" onclick="checkItem(${i},${j},false)">${r.ate?'✓ 已吃':'打卡'}</button></div>
  <div class="row mini"><button onclick="lockItem(${i},${j})">${r.lock?'解锁':'锁定'}</button>
- <button ${disabled(frozen)} onclick="${db.mode?'choose':'randomOne'}(${i},${j})">换菜</button>
+ <button ${disabled(frozen)} onclick="randomOne(${i},${j})">换菜</button>
  <button aria-label="移除" ${disabled(frozen)} onclick="removeItem(${i},${j})">×</button></div></article>`
 }
 let undoTimer
@@ -42,8 +40,8 @@ function foldMeal(i){
 function mealPanel(m,i){
  const closed=folded(i),protectedMeal=done(m)
  return `<section class="meal ${closed?'collapsed':''}" id="meal${i}">
-  <div class="mealHeader"><div class="mealTitleWrap"><button class="mealTitle" aria-expanded="${!closed}" onclick="foldMeal(${i})"><b>${['☀','☼','☾'][i]} ${meals[i]}</b>
- <small>${db.randomSets[i]?'🎁 套餐优先':''} ${protectedMeal?'✓ 已完成':count(m)?'进行中':''} ${count(m)}/${m.length}</small><span class="foldIcon">⌃</span></button>
+  <div class="mealHeader" onclick="if(!event.target.closest('.mealTools'))foldMeal(${i})"><button class="mealTitle" aria-expanded="${!closed}"><b>${['☀','☼','☾'][i]} ${meals[i]}</b>
+ <small>${db.randomSets[i]?'🎁 套餐优先':''} ${protectedMeal?'✓ 已完成':count(m)?'进行中':''} ${count(m)}/${m.length}</small></button>
   ${protectedMeal?'':`<div class="mealTools"><button onclick="groups(${i})">套餐</button><button onclick="reroll(${i})">↻ 换一组</button></div>`}</div>
  <div class="mealBody" ${closed?'inert':''}><div>
  ${protectedMeal?readOnlyMeal(m,i,false):`<div class="plates ${m.length===1?'single':''}">${m.map((r,j)=>plate(r,i,j)).join('')}</div>
@@ -134,7 +132,13 @@ function changeAutoFold(on){
  save();settings()
 }
 function reroll(which,confirmed=false){
- if(which===-1&&!confirmed&&db.rerollConfirm)return ask('重新推荐今天所有未完成的餐次？已吃和锁定的菜会保留。',()=>reroll(-1,true))
+ if(which===-1&&!confirmed&&db.rerollConfirm)return ask('重新推荐今天所有未完成的餐次？已吃和锁定的菜会保留。',skip=>{
+  if(skip){
+   db.rerollConfirm=false
+   save()
+  }
+  reroll(-1,true)
+ },'以后不再显示')
  let missed=0
  mutate(()=>today().forEach((m,i)=>{
   if(done(m)||(which!==-1&&which!==i))return
@@ -172,7 +176,6 @@ function choose(i,j=-1){
  }
 }
 const explanations=[
- ['自定义模式零点也推荐','开启后，即使处于自定义模式，新的一天也会按搭配方案或随机套餐填入三餐，之后仍可手动改菜。关闭后新一天从空菜单开始。只影响下一天，不改今天的安排。应用关闭时，下次打开补上当天菜单。'],
  ['套餐怎么用','同一餐的多道菜可以保存成一份套餐。选用套餐会替换未锁定、未打卡的菜，保留已锁定和已吃的菜。随机套餐优先避开近期吃过的组合。开启优先随机套餐后，零点推荐和换一组都会先抽套餐，找不到时按搭配方案推荐。'],
  ['打卡进度','每道菜单独打卡。全部打卡后自动显示已完成。如果只吃了其中几道，也可以点「完成本餐」结束这餐，剩下的菜不会计入食用统计。点「重新编辑」并确认后可继续调整。'],
  ['搭配数量','每种分类分别设置数量，不限分类可以从任意分类抽取。同一餐不会重复选同一道菜。如果可选菜品不足，会在应用前提示。']
@@ -186,7 +189,7 @@ function explain(i){
 }
 function groups(i){
  const sets=db.groups.map((g,n)=>({g,n})).filter(({g})=>g.i===i)
- box(`<div class="row"><h2>我的套餐 ${helpButton(1)}</h2><button onclick="closeBox()">关闭</button></div>
+ box(`<div class="row"><h2>我的套餐 ${helpButton(0)}</h2><button onclick="closeBox()">关闭</button></div>
  <div class="wrap">${chips(meals,'groups',i)}</div>
  <p class="hint">当前状态会显示在首页餐次标题旁，避免误以为没有菜品。</p><label class="row">推荐时优先随机套餐<input type="checkbox" ${db.randomSets[i]?'checked':''} onchange="db.randomSets[${i}]=this.checked;save();groups(${i})"></label>
  <div class="row"><button onclick="editSet(${i})">＋ 新建套餐</button><button onclick="editSet(${i},-1,true)">保存当前餐</button></div>
@@ -240,7 +243,7 @@ function prefs(i=-1){
 }
 function setPref(i,n){if(i<0)tag=n;else preferences[i]=n;prefs(i)}
 function planBox(i){
- box(`<h2>每日搭配 ${helpButton(3)}</h2><div class="wrap">${chips(meals,'planBox',i)}</div><p>按分类设置数量，或只增加不限分类的道数。默认每餐一道。</p>
+ box(`<h2>每日搭配 ${helpButton(2)}</h2><div class="wrap">${chips(meals,'planBox',i)}</div><p>按分类设置数量，或只增加不限分类的道数。默认每餐一道。</p>
  ${['',...db.categories].map((c,j)=>`<div class="row"><b>${esc(c||'不限分类')}</b><div><button onclick="planStep(${i},${j},-1)">−</button> ${db.plans[i].filter(x=>x===c).length} <button onclick="planStep(${i},${j},1)">＋</button></div></div>`).join('')}
  <button onclick="closeBox()">仅保存方案</button><button class="on" onclick="applyPlan(${i})">应用到今天</button>`)
 }
@@ -324,7 +327,7 @@ function miniProgress(k){
 function calendarMeals(){
  return db.history[selected]?.map((m,i)=>{
  const n=count(m)
- return `<section class="logmeal"><div class="row"><h3>${meals[i]} ${helpButton(2)}</h3><b>${done(m)?'已完成':n?'进行中':m.length?'未打卡':'未安排'} · ${n}/${m.length}</b></div>
+ return `<section class="logmeal"><div class="row"><h3>${meals[i]} ${helpButton(1)}</h3><b>${done(m)?'已完成':n?'进行中':m.length?'未打卡':'未安排'} · ${n}/${m.length}</b></div>
  <progress aria-label="${meals[i]}打卡进度" value="${n}" max="${m.length||1}"></progress>
  ${done(m)?readOnlyMeal(m,i,true):`${m.map((r,j)=>`<div class="checkrow"><b>${esc(r.name)}</b>${chip(r.ate?'✓ 已吃':'打卡','checkItem('+i+','+j+',true)',r.ate)}</div>`).join('')}
  <div class="row actions">${mealChecks(m,i,true)}</div>`}</section>`
@@ -336,18 +339,35 @@ function viewPhoto(){
 function originalReady(name){
  if(page===4&&pendingPhoto===draft.id){draft.pic=name;editor()}else Device.cancelPhoto()
 }
+const releases=[
+ ['v1.2.5 · 首页与设置','轻点餐次卡片顶部即可折叠或展开。用「添加」指定菜品，全部换一换可关闭确认提示。'],
+ ['v1.2.4 · 首页时钟','应用打开时，首页时间持续刷新。'],
+ ['v1.2.3 · 空菜谱与界面优化', '新安装默认不提供示例菜品，移除示例清理按钮，保留套餐、折叠和热量设置。'],
+ ['v1.2.2 · 完成餐次保护', '完成后自动折叠，点餐次标题展开。可在「三餐搭配」关闭自动折叠。重新编辑和批量替换前会提示确认，菜单操作支持 5 秒撤销。'],
+ ['v1.2.1 · 套餐与进度', '新增随机套餐、三餐打卡进度和操作说明，修复多道菜显示不全。'],
+ ['v1.2.0 · 一餐多菜', '支持自定义搭配、独立抽卡、原图保存和在线更新。'],
+ ]
+function changeRows(start){
+ return releases.slice(start,start+2).map(([title,body])=>`<div><h3>${title}</h3><p>${body}</p></div>`).join('')
+}
+function loadChanges(list){
+ const start=list.children.length
+ if(start>=releases.length||list.scrollTop<=0||list.scrollHeight-list.clientHeight-list.scrollTop>48)return
+ list.classList.remove('pending')
+ list.insertAdjacentHTML('beforeend',changeRows(start))
+ if(list.children.length===releases.length)$('#moreChanges').hidden=true
+}
 function about(){
- return `<section class="authorCard"><h2>作者信息</h2></section><section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.2.3</p>
- <details class="changes"><summary>更新内容</summary>
- <h3>v1.2.3 · 空菜谱与界面优化</h3><p>新安装默认不提供示例菜品，移除示例清理按钮，保留套餐、折叠和热量设置。</p><h3>v1.2.2 · 完成餐次保护</h3><p>完成后自动折叠，点餐次标题展开。可在「三餐搭配」关闭自动折叠。重新编辑和批量替换前会提示确认，菜单操作支持 5 秒撤销。</p>
- <h3>v1.2.1 · 套餐与进度</h3><p>新增随机套餐、三餐打卡进度和操作说明，修复多道菜显示不全。</p>
- <h3>v1.2.0 · 一餐多菜</h3><p>支持自定义搭配、独立抽卡、原图保存和在线更新。</p></details>
+ return `<section class="authorCard"><h2>作者信息</h2>
  <button class="row" onclick="Device.link(0)"><img class="avatar" src="avatar.png"><span>Chance Sun<br>@zdzzsc</span></button>
  <button onclick="Device.link(0)">GitHub 个人主页 ↗</button><button onclick="Device.link(2)">问题反馈 ↗</button>
  <button onclick="Device.link(1)">github.com/zdzzsc/MealTime ↗</button>
+ </section><section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.2.5</p>
  ${window.Device?['自动检查更新','仅 Wi-Fi 下载'].map((s,i)=>`<label class="row">${s}<input type="checkbox" ${Device.setting(i)?'checked':''} onchange="Device.configure(${i},this.checked)"></label>`).join(''):''}
  <button class="primary" onclick="Device.check(true)">检查更新</button>
  <small>${window.Device&&Device.lastCheck()?'上次检查 '+new Date(Number(Device.lastCheck())).toLocaleString():'尚未检查'}</small>
+ <div class="row changesTitle"><h3>更新内容</h3><small id="moreChanges">上滑查看更多</small></div>
+ <div class="changes" tabindex="0" aria-label="更新内容" onscroll="loadChanges(this)">${changeRows(0)}</div>
  <p>饮食数据仅存于本机。更新检查仅访问 GitHub。</p><small>© 2026 Chance Sun</small></section>`
 }
 function storagePanel(){

@@ -49,13 +49,17 @@ dialog{width:min(90vw,380px);border:none;border-radius:20px;background:#fffaf1;c
 .logmeal progress{height:16px;margin:9px 0 0}.logmeal .actions{margin-top:17px;gap:14px;justify-content:flex-end}.logmeal{padding:18px}
 .daybars{display:flex;gap:2px;margin:5px 2px 0}.daybars i{height:5px;flex:1;border-radius:5px;overflow:hidden;background:#e3ddcf}.daybars em{display:block;background:#ea9834;height:100%}.daybars .full em{background:#658349}.on .daybars i{background:#ffffff42}.on .daybars .full em{background:#c9f584}.cal button{min-height:50px;border-radius:14px}
 .set{border-top:1px solid #e8dfd1;padding:12px 0}.set p{overflow-wrap:anywhere}
+.mealHeader{display:flex;align-items:center;margin:-8px -12px 0;padding:8px 12px 0;cursor:pointer}
 .mealTitle{display:flex;align-items:center;gap:9px;flex:1;text-align:left;padding:10px 0;min-height:48px;color:#304929}
-.mealTitle b{font-size:17px}.mealTitle span{margin-left:auto;transform:rotate(0deg);transition:transform .22s}.collapsed .mealTitle span{transform:rotate(180deg)}
+.mealTitle b{font-size:17px}
 .mealTools{display:flex}.mealTools button{padding:8px 5px;font-size:14px}
 .collapsed .mealTools{display:none}.mealBody{display:grid;grid-template-rows:1fr;transition:grid-template-rows .25s ease,opacity .2s}.mealBody>div{overflow:hidden;min-height:0}.collapsed .mealBody{grid-template-rows:0fr;opacity:0;pointer-events:none}
-.meal.collapsed{padding-block:3px}.readonly{border-top:1px solid #ede8db;padding:12px 0}.readonly small{flex:none}
+.meal.collapsed{padding-bottom:6px}.readonly{border-top:1px solid #ede8db;padding:12px 0}.readonly small{flex:none}
 .dayDone{background:#e5edcd;color:#345327;text-align:center}.dayDone h2{font-size:19px}.dayDone progress{max-width:230px}
 #undoBar{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;justify-content:space-between;width:min(92vw,460px);padding:6px 12px 6px 18px;border-radius:18px;background:#2d4026;color:#fff;box-shadow:0 5px 15px #26331f33}
 #undoBar span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#undoBar button{flex:none;color:#ffe39b;min-height:44px}body:has(#undoBar) output{bottom:155px}
-.authorCard{margin-bottom:15px}.changes{margin:14px 0;border-block:1px solid #ece4d5}.changes summary{padding:5px;font-weight:600}.changes h3{font-size:15px;margin-top:14px}.changes p{font-size:14px}
-@media(prefers-reduced-motion:reduce){.mealBody,.mealTitle span{transition:none}}.authorCard{margin-bottom:15px}
+.authorCard{margin-bottom:15px}.changesTitle{margin-top:16px}
+.changes{overflow-y:auto;overscroll-behavior-y:contain;border-block:1px solid #ece4d5}
+.changes.pending::after{content:"";display:block;height:36px}
+.changes>div{padding:10px 0}.changes>div+div{border-top:1px solid #ece4d5}.changes h3{font-size:15px}.changes p{font-size:14px}
+@media(prefers-reduced-motion:reduce){.mealBody{transition:none}}.authorCard{margin-bottom:15px}

@@ -13,8 +13,8 @@ function upgrade(o){
  o.weight??=2
  o.capacity??=1024
  o.dataCap??=1024
- o.mode??=0
- o.autoCustom??=false
+ delete o.mode
+ delete o.autoCustom
  o.autoFold??=true
  o.rerollConfirm??=true
  o.calorieTarget??=0
@@ -112,7 +112,7 @@ function recommend(db,key,i,pref={},plan=db.plans[i]){
 function startDay(db,key){
  if(db.history[key])return
  db.history[key]=[[],[],[]]
- if(!db.mode||db.autoCustom)meals.forEach((_,i)=>recommend(db,key,i))
+ meals.forEach((_,i)=>recommend(db,key,i))
 }
 function valid(o){
  const id=Number.isSafeInteger,str=x=>typeof x==='string',bool=x=>typeof x==='boolean'
@@ -122,7 +122,7 @@ function valid(o){
  if(!o||![1,2].includes(o.version))return false
  upgrade(o)
  return arr(o.labels,t=>str(t)&&t.trim()&&t.length<=40)&&cap(o.capacity)&&cap(o.dataCap)&&id(o.weight)&&o.weight>=1&&o.weight<=10&&id(o.calorieTarget)&&o.calorieTarget>=0&&o.calorieTarget<=10000&&id(o.calorieTolerance)&&o.calorieTolerance<=100&&
- [0,1].includes(o.mode)&&bool(o.autoCustom)&&bool(o.autoFold)&&arr(o.folds,x=>x===null||bool(x))&&arr(o.categories,str)&&arr(o.plans,a=>arr(a,str)&&a.length<=100)&&o.plans.length===3&&
+ bool(o.rerollConfirm)&&bool(o.autoFold)&&arr(o.folds,x=>x===null||bool(x))&&arr(o.categories,str)&&arr(o.plans,a=>arr(a,str)&&a.length<=100)&&o.plans.length===3&&
  arr(o.randomSets,bool)&&o.randomSets.length===3&&arr(o.groups,g=>str(g.name)&&[0,1,2].includes(g.i)&&arr(g.ids,id))&&[0,3,5,7].includes(o.days)&&Array.isArray(o.dishes)&&
  new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&str(d.cat)&&id(d.calories)&&d.calories>=0&&d.calories<=10000&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,o.labels.length)&&
  (d.pic===null||(id(d.pic)&&d.pic>=0&&d.pic<9)||(str(d.pic)&&(/^[a-f0-9]{64}[.]jpg$/.test(d.pic)||/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(d.pic)))))&&

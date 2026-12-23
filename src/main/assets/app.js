@@ -28,6 +28,7 @@ function ask(message,fn){
 function back(){if($("dialog[open]"))$("dialog[open]").close();else if(!modal.hidden)closeBox();else if(page===4)go(originPage);else if(page)go(0);else return false;return true}
 let lastPoll=Date.now()
 function tick(){
+ const clock=document.querySelector('#clock'); if(clock){const n=new Date();clock.textContent=n.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})+' '+n.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
  if(date()===key){if(window.Device&&document.visibilityState==="visible"&&Date.now()-lastPoll>3600000){lastPoll=Date.now();Device.check(false)}return}
  selected=key=date();preferences.fill(-1);clearUndo();onlyFav=false;tag=-1;closeBox();startDay(db,key);save()
  if(page!==4)render()

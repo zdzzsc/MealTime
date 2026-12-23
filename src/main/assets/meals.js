@@ -6,7 +6,7 @@ const disabled=b=>b?'disabled':''
 const chips=(items,fn,active)=>items.map((s,i)=>chip(esc(s),fn+'('+i+')',active===i)).join('')
 function setMode(n){db.mode=n;save();home()}
 function home(){
- main.innerHTML=`<header><div><h1>今日食光 ❧</h1><p>${new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})+' '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</p></div><div class="toast">• ◡ •</div></header>
+ main.innerHTML=`<header><div><h1>今日食光 ❧</h1><p><span id="clock"></span></p></div><div class="toast">• ◡ •</div></header>
  <div class="switch">${chips(['随机推荐','自定义'],'setMode',db.mode)}</div>
  <div class="row tools">${chip(onlyFav?'♥ 只看收藏':'临时偏好','prefs()',tag>=0||onlyFav||preferences.some(t=>t>=0))}${chip('搭配方案','planBox(0)')}${chip('⚄ 抽一张','drawBox()',true)}</div>
  ${today().every(done)?`<section class="dayDone"><h2>今天三餐已完成</h2><p>3 餐 · 实际吃了 ${today().reduce((sum,m)=>sum+count(m),0)} 道菜</p><progress max="3" value="3"></progress></section>`:''}
@@ -42,9 +42,9 @@ function foldMeal(i){
 function mealPanel(m,i){
  const closed=folded(i),protectedMeal=done(m)
  return `<section class="meal ${closed?'collapsed':''}" id="meal${i}">
- <div class="row"><div class="mealTitleWrap"><button class="mealTitle" aria-expanded="${!closed}" onclick="foldMeal(${i})"><b>${['☀','☼','☾'][i]} ${meals[i]}</b>
+  <div class="mealHeader"><div class="mealTitleWrap"><button class="mealTitle" aria-expanded="${!closed}" onclick="foldMeal(${i})"><b>${['☀','☼','☾'][i]} ${meals[i]}</b>
  <small>${db.randomSets[i]?'🎁 套餐优先':''} ${protectedMeal?'✓ 已完成':count(m)?'进行中':''} ${count(m)}/${m.length}</small><span class="foldIcon">⌃</span></button>
- ${protectedMeal?'':`<div class="mealTools"><button onclick="groups(${i})">套餐</button><button onclick="reroll(${i})">↻ 换一组</button></div>`}</div>
+  ${protectedMeal?'':`<div class="mealTools"><button onclick="groups(${i})">套餐</button><button onclick="reroll(${i})">↻ 换一组</button></div>`}</div>
  <div class="mealBody" ${closed?'inert':''}><div>
  ${protectedMeal?readOnlyMeal(m,i,false):`<div class="plates ${m.length===1?'single':''}">${m.map((r,j)=>plate(r,i,j)).join('')}</div>
  ${!m.length?`<button class="empty" onclick="choose(${i})">＋ 选择${meals[i]}菜品</button>`:''}

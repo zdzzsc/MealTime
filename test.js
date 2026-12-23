@@ -41,3 +41,27 @@ assert(valid(JSON.parse(JSON.stringify(db))))
 assert(!valid({...db,days:9}))
 assert(!valid({...db,dishes:[{...db.dishes[0],pic:'invalid'}]}))
 console.log('Migration, planning, check-ins and recommendation tests passed')
+const {applySet,complete,setCandidates}=require('./src/main/assets/model')
+const test=upgrade(fresh())
+test.mode=1;test.autoCustom=true
+test.groups=[{i:1,name:'五道菜',ids:[4,5,6,7,9]}]
+test.randomSets[1]=true
+startDay(test,k)
+const lunch=test.history[k][1]
+assert.equal(lunch.length,5)
+assert.equal(complete(lunch),false)
+lunch[0].ate=true
+assert.equal(complete(lunch),false)
+assert.equal(summary(test,k,7).completed,0)
+lunch.forEach(r=>r.done=true)
+assert(complete(lunch))
+assert.equal(summary(test,k,7).total,1)
+assert.equal(summary(test,k,7).completed,1)
+assert.equal(applySet(test,k,test.groups[0],true),false)
+lunch.forEach(r=>{r.done=false;r.ate=true})
+assert(complete(lunch))
+assert.equal(setCandidates(test,k,1,{fav:true}).length,0)
+assert.equal(setCandidates(test,k,0).length,0)
+assert.equal(applySet(test,k,{i:1,ids:[4,999]},false),false)
+assert(valid(JSON.parse(JSON.stringify(test))))
+console.log('Set menu and partial check-in tests passed')

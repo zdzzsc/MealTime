@@ -25,9 +25,9 @@ function deleteLabel(i){
 }
 function summary(db,key,days,id){
  const dates=Object.keys(db.history).filter(k=>k<=key&&(!days||k>=date(new Date(key+'T12:00:00'),1-days))).sort()
- let mealCount=0,recommended=0,matched=0,categories=new Map(),total=0,scheduled=0,full=0,streak=0,longest=0,slots=[0,0,0],week=Array(7).fill(0),rank=new Map(),active=[]
+ let completed=0,mealCount=0,recommended=0,matched=0,categories=new Map(),total=0,scheduled=0,full=0,streak=0,longest=0,slots=[0,0,0],week=Array(7).fill(0),rank=new Map(),active=[]
  for(let k of dates){
-  let count=0
+  let count=0,finished=0
   db.history[k].forEach((m,i)=>{
    let eaten=false
    m.forEach(r=>{
@@ -39,15 +39,16 @@ function summary(db,key,days,id){
    let row=rank.get(r.id)||{id:r.id,n:0}
    row.name=r.name;row.n++;rank.set(r.id,row)
    })
+   if(eaten&&(m.every(r=>r.ate)||m.some(r=>r.done))){completed++;finished++}
    if(eaten){mealCount++;count++;slots[i]++;week[new Date(k+"T12:00:00").getDay()]++}
   })
-  if(count===3)full++
+  if(finished===3)full++
   if(count){
    streak=active.at(-1)===date(new Date(k+'T12:00:00'),-1)?streak+1:1
    longest=Math.max(streak,longest);active.push(k)
   }
  }
- return {mealCount,categories,recommended,matched,total,scheduled,full,slots,week,active,longest,rank:[...rank.values()].sort((a,b)=>b.n-a.n)}
+ return {completed,mealCount,categories,recommended,matched,total,scheduled,full,slots,week,active,longest,rank:[...rank.values()].sort((a,b)=>b.n-a.n)}
 }
 function bars(labels,values){
  return labels.map((s,i)=>`<div class="row meter"><span>${s}</span><progress value="${values[i]}" max="${Math.max(1,...values)}"></progress><b>${values[i]}</b></div>`).join('')
@@ -58,7 +59,7 @@ function detail(id){
 }
 function statistics(){
  const s=summary(db,key,period)
- const metrics=[[s.mealCount,'打卡餐数'],[s.total,'已吃菜品次数'],[s.mealCount?(s.total/s.mealCount).toFixed(1):0,'平均每餐道数'],[s.recommended?Math.round(s.matched*100/s.recommended)+'%':'—','推荐食用率'],[s.active.length,'打卡天数'],[s.rank.length,'吃过的菜'],[s.full,'三餐齐全天数'],[s.longest,'最长连续天数'],[s.scheduled?Math.round(s.total*100/s.scheduled)+'%':'—','菜单打卡率']]
+ const metrics=[[s.completed,'已完成餐数'],[s.mealCount-s.completed,'进行中餐数'],[s.total,'已吃菜品次数'],[s.mealCount?(s.total/s.mealCount).toFixed(1):0,'平均每餐道数'],[s.recommended?Math.round(s.matched*100/s.recommended)+'%':'—','推荐食用率'],[s.active.length,'打卡天数'],[s.rank.length,'吃过的菜'],[s.full,'三餐完成天数'],[s.longest,'最长连续天数'],[s.scheduled?Math.round(s.total*100/s.scheduled)+'%':'—','菜单打卡率']]
  main.innerHTML=`<header><h1>饮食统计</h1></header><div class="wrap">${[7,30,90,0].map(n=>chip(n?'近 '+n+' 天':'全部','period='+n+';statistics()',period===n)).join('')}</div>
  <section><div class="metrics">${metrics.map(([v,t])=>`<div><h2>${v}</h2><small>${t}</small></div>`).join('')}</div><p class="muted">打卡率按保留的 ${s.scheduled} 道菜计算。推荐食用率仅统计其中 ${s.recommended} 道随机推荐。</p></section>
  <section><h3>三餐分布</h3>${bars(meals,s.slots)}</section>

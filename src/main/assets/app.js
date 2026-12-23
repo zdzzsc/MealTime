@@ -25,7 +25,7 @@ function ask(message,fn){
  box(`<h3>${esc(message)}</h3><div class="row"><button onclick="closeBox()">取消</button><button class="danger" id="yes">确认</button></div>`)
  $('#yes').onclick=()=>{let pending=restoring;restoring=false;closeBox();fn();if(pending&&window.Device)Device.discard()}
 }
-function back(){if(!modal.hidden)closeBox();else if(page===4)go(originPage);else if(page)go(0);else return false;return true}
+function back(){if($("dialog[open]"))$("dialog[open]").close();else if(!modal.hidden)closeBox();else if(page===4)go(originPage);else if(page)go(0);else return false;return true}
 let lastPoll=Date.now()
 function tick(){
  if(date()===key){if(window.Device&&document.visibilityState==="visible"&&Date.now()-lastPoll>3600000){lastPoll=Date.now();Device.check(false)}return}
@@ -103,17 +103,17 @@ function calendar(){
  let cells='<span></span>'.repeat(new Date(y,m,1).getDay())
  for(let n=1;n<=new Date(y,m+1,0).getDate();n++){
  let k=date(new Date(y,m,n))
- cells+=`<button class="${selected===k?'on':k===key?'active':''}" onclick="selected='${k}';calendar()">${n}<span class="dots">${meals.map((_,i)=>'<i class="'+(db.history[k]?.[i]?.some(r=>r.ate)?'hit':'')+'"></i>').join('')}</span></button>`
+ cells+=`<button class="${selected===k?'on':k===key?'active':''}" onclick="selected='${k}';calendar()">${n}${miniProgress(k)}</button>`
  }
  main.innerHTML=`<header><h1>饮食日历</h1>${chip('今天','selected=key;calendar()')}</header><section>
  <div class="row"><button onclick="month(-1)">‹ 上月</button><b>${y} 年 ${m+1} 月</b><button onclick="month(1)">下月 ›</button></div>
- <div class="cal">${[...'日一二三四五六'].map(s=>'<small>'+s+'</small>').join('')}${cells}</div><p class="muted">从左到右为早餐、午餐、晚餐，彩色表示已打卡</p></section>
+ <div class="cal">${[...'日一二三四五六'].map(s=>'<small>'+s+'</small>').join('')}${cells}</div><p class="muted">从左到右为早、午、晚。橙色为部分打卡，绿色为已完成。</p></section>
  <h3>${selected}</h3>${calendarMeals()}`
 }
 function month(n){let d=new Date(selected+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+n);selected=date(d);calendar()}
 function settings(){
  main.innerHTML=`<header><h1>我的食光</h1><div class="toast">• ◡ •</div></header>
- <section><h3>三餐搭配</h3><button onclick="planBox(0)">配置每日搭配 ›</button><label class="row">自定义模式零点也推荐<input type="checkbox" ${db.autoCustom?'checked':''} onchange="db.autoCustom=this.checked;save()"></label></section>
+ <section><h3>三餐搭配</h3><button onclick="groups(0)">管理套餐 ›</button><button onclick="planBox(0)">配置每日搭配 ›</button><div class="row"><span>自定义模式零点也推荐 ${helpButton(0)}</span><input aria-label="自定义模式零点也推荐" type="checkbox" ${db.autoCustom?'checked':''} onchange="db.autoCustom=this.checked;save()"></div></section>
  <section><h3>菜品分类</h3><div class="wrap">${db.categories.map((c,i)=>chip(esc(c),'categoryBox('+i+')')).join('')}${chip('＋ 分类','categoryBox()')}</div></section>${controls()}${storagePanel()}<section><h3>智能防重复</h3><p>尽量避开当天其他餐和近期菜单。菜品不足时，从最早的一天开始放宽。</p><div class="wrap">${[0,3,5,7].map(n=>chip(n?n+' 天':'仅当天','db.days='+n+';save();settings()',db.days===n)).join('')}</div></section>
  <section><h3>备份与恢复</h3><p>${db.dishes.length} 道菜 · ${Object.keys(db.history).length} 天记录</p><p>ZIP 包含照片、菜谱、日历与设置。请妥善保存，卸载前先备份。</p>
  <button class="primary" onclick="Device.backup(false)">导出 ZIP 备份</button><button style="width:100%" onclick="Device.backup(true)">从 ZIP 恢复</button></section>

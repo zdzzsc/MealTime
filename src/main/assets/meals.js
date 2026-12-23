@@ -12,9 +12,9 @@ function home(){
  ${undo?'<button onclick="undoMenu()">↶ 撤销上次换菜</button>':''}
  ${today().map((m,i)=>`<section class="meal">
  <div class="row"><h3>${['☀','☼','☾'][i]} ${meals[i]} <small>${count(m)}/${m.length}</small></h3>
- <button onclick="groups(${i})">组合</button>
+ <button onclick="groups(${i})">套餐</button>
  <button onclick="reroll(${i})" ${disabled(done(m))}>↻ 换一组</button></div>
- <div class="plates ${m.length===1?'single':m.length>4?'strip':''}">${m.map((r,j)=>plate(r,i,j)).join('')}</div>
+ <div class="plates ${m.length===1?'single':''}">${m.map((r,j)=>plate(r,i,j)).join('')}</div>
  ${!m.length?`<button class="empty" onclick="choose(${i})">＋ 选择${meals[i]}菜品</button>`:''}
  <div class="row actions">${done(m)?'':`<button onclick="choose(${i})">＋ 添加</button><button onclick="randomOne(${i})">随机加菜</button>`}${mealChecks(m,i,false)}</div>
  </section>`).join('')}
@@ -31,8 +31,8 @@ function plate(r,i,j){
 }
 function mealChecks(m,i,cal){
  if(!m.length)return ''
- return `<button class="chip" onclick="mealAction(${i},${cal},false)">${count(m)===m.length?'取消全选':'全部打卡'}</button>
- ${count(m)?`<button class="chip on" onclick="mealAction(${i},${cal},true)">${done(m)?'已完成 ✓':'完成本餐'}</button>`:''}`
+ return `<button class="chip" onclick="mealAction(${i},${cal},false)">${count(m)===m.length?'取消全部打卡':'全部打卡'}</button>
+ ${(done(m)||count(m)&&count(m)<m.length)?`<button class="chip on" onclick="mealAction(${i},${cal},true)">${done(m)?'取消完成':'完成本餐'}</button>`:''}`
 }
 function mealAction(i,cal,finish){
  let m=db.history[cal?selected:key][i],all=count(m)===m.length,closed=done(m)
@@ -59,7 +59,7 @@ function reroll(which){
   if(which!==-1&&which!==i)return
   const plan=db.plans[i].slice()
   while(plan.length<m.length)plan.push('')
-  missed+=roll(db,key,i,pref(i),plan)
+  const gaps=recommend(db,key,i,pref(i),plan);missed+=gaps;if(gaps&&today()[i].length<m.length)today()[i]=m
  }))
  if(missed)info('有 '+missed+' 个位置缺少匹配菜品，已尽量保留原菜')
 }
@@ -75,6 +75,7 @@ function choose(i,j=-1){
  <input id="query" placeholder="搜索菜名"><div id="list"></div><button class="primary" id="apply">确定添加</button>`)
  const candidates=db.dishes.filter(d=>d.slots.includes(i)&&!today()[i].some(r=>r.id===d.id)).sort((a,b)=>b.fav-a.fav)
  const show=()=>{
+ $('#apply').textContent=j<0?'确定添加 · 已选 '+chosen.size+' 道':'确认换菜'
  $('#list').innerHTML=candidates.filter(d=>d.name.includes($('#query').value)).map(d=>`<button class="pickrow ${chosen.has(d.id)?'active':''}" data-id="${d.id}"><span class="photo">${photo(d)}</span>${esc(d.name)} ${d.fav?'♥':''} ${chosen.has(d.id)?'✓':''}</button>`).join('')||'<p>暂无其他匹配菜品，可先新建。</p>'
  }
  $('#list').onclick=e=>{
@@ -89,21 +90,66 @@ function choose(i,j=-1){
   mutate(()=>today()[i].splice(j<0?today()[i].length:j,j<0?0:1,...[...chosen].map(id=>item(dish(id)))))
  }
 }
+const explanations=[
+ ['自定义模式零点也推荐','开启后，即使处于自定义模式，新的一天也会按搭配方案或随机套餐填入三餐，之后仍可手动改菜。关闭后新一天从空菜单开始。只影响下一天，不改今天的安排。应用关闭时，下次打开补上当天菜单。'],
+ ['套餐怎么用','同一餐的多道菜可以保存成一份套餐。选用套餐会替换未锁定、未打卡的菜，保留已锁定和已吃的菜。随机套餐优先避开近期吃过的组合。开启优先随机套餐后，零点推荐和换一组都会先抽套餐，找不到时按搭配方案推荐。'],
+ ['打卡进度','每道菜单独打卡。全部打卡后自动显示已完成。如果只吃了其中几道，也可以点「完成本餐」结束这餐，剩下的菜不会计入食用统计。再次点「取消完成」可继续调整。'],
+ ['搭配数量','每种分类分别设置数量，不限分类可以从任意分类抽取。同一餐不会重复选同一道菜。如果可选菜品不足，会在应用前提示。']
+]
+function helpButton(i){return `<button class="help" aria-label="解释${explanations[i][0]}" onclick="explain(${i})">?</button>`}
+function explain(i){
+ const sheet=document.createElement('dialog')
+ sheet.innerHTML=`<h3>${explanations[i][0]}</h3><p>${explanations[i][1]}</p><button class="primary">知道了</button>`
+ document.body.append(sheet);sheet.querySelector('button').onclick=()=>sheet.close()
+ sheet.onclose=()=>sheet.remove();sheet.showModal()
+}
 function groups(i){
- box(`<h2>${meals[i]}常用组合</h2>${db.groups.map((g,n)=>g.i===i?`<div class="row"><button onclick="useGroup(${n})">${esc(g.name)}<p>${g.ids.map(id=>esc(dish(id)?.name||'已删除')).join(' · ')}</p></button><button onclick="db.groups.splice(${n},1);save();groups(${i})">删除</button></div>`:'').join('')}
- <input id="group" placeholder="例如 上班早餐" maxlength="32"><button class="primary" onclick="saveGroup(${i})">将当前餐保存为组合</button>`)
+ const sets=db.groups.map((g,n)=>({g,n})).filter(({g})=>g.i===i)
+ box(`<div class="row"><h2>我的套餐 ${helpButton(1)}</h2><button onclick="closeBox()">关闭</button></div>
+ <div class="wrap">${chips(meals,'groups',i)}</div>
+ <label class="row">推荐时优先随机套餐<input type="checkbox" ${db.randomSets[i]?'checked':''} onchange="db.randomSets[${i}]=this.checked;save();groups(${i})"></label>
+ <div class="row"><button onclick="editSet(${i})">＋ 新建套餐</button><button onclick="editSet(${i},-1,true)">保存当前餐</button></div>
+ <button class="primary" onclick="randomSet(${i})">⚄ 随机抽套餐</button>
+ ${sets.map(({g,n})=>`<div class="set"><div class="row"><h3>${esc(g.name)}</h3><small>${g.ids.length} 道</small></div>
+ <p>${g.ids.map(id=>esc(dish(id)?.name||'已删除')).join(' · ')}</p>
+ <div class="row"><button onclick="editSet(${i},${n})">编辑</button><button class="danger" onclick="deleteSet(${n})">删除</button>${chip('使用套餐','useGroup('+n+')',true)}</div></div>`).join('')||'<p>可以从菜谱库勾选多道菜，也可以把当前餐存为套餐。</p>'}`)
 }
-function saveGroup(i){
- const name=$('#group').value.trim(),ids=today()[i].map(r=>r.id).filter(dish)
- if(!name||!ids.length)return info('请填写组合名并先添加菜品')
- db.groups.push({name,i,ids});save();groups(i)
+function editSet(i,n=-1,current=false){
+ const g=db.groups[n],ids=g?.ids||(current?today()[i].map(r=>r.id):[])
+ const pool=db.dishes.filter(d=>d.slots.includes(i))
+ box(`<div class="row"><h2>${meals[i]}套餐</h2><button onclick="groups(${i})">返回</button></div>
+ <input id="setName" maxlength="32" placeholder="给套餐起个名字" value="${esc(g?.name||'')}">
+ <div id="choices">${pool.map(d=>`<label class="checkrow"><span>${esc(d.name)}</span><input type="checkbox" value="${d.id}" ${ids.includes(d.id)?'checked':''}></label>`).join('')||'<p>请先在菜谱库添加菜品</p>'}</div>
+ <button id="saveSet" class="primary"></button>`)
+ const selectedIds=()=>Array.from(modal.querySelectorAll('#choices input:checked'),el=>Number(el.value))
+ const update=()=>$('#saveSet').textContent='保存套餐 · 已选 '+selectedIds().length+' 道'
+ $('#choices').onchange=update;update()
+ $('#saveSet').onclick=()=>{
+  const name=$('#setName').value.trim(),ids=selectedIds()
+  if(!name||!ids.length)return info('请填写套餐名并选择菜品')
+  if(db.groups.some((x,j)=>x.i===i&&j!==n&&x.name===name))return info('此餐次已有同名套餐')
+  db.groups[n<0?db.groups.length:n]={i,name,ids}
+  save();groups(i)
+ }
 }
-function useGroup(n){
- let {i,ids}=db.groups[n],m=today()[i]
- if(done(m))return info('请先取消完成本餐')
- let list=ids.map(dish).filter(d=>d?.slots.includes(i))
- if(!list.length)return info('组合菜品已失效')
- mutate(()=>{today()[i]=m.filter(r=>r.ate||r.lock);for(const d of list)if(!today()[i].some(r=>r.id===d.id))today()[i].push(item(d))})
+function deleteSet(n){
+ const g=db.groups[n]
+ ask('删除套餐「'+g.name+'」？菜谱和日历将保留。',()=>{db.groups.splice(n,1);save();groups(g.i)})
+}
+function randomSet(i){
+ const g=pick(setCandidates(db,key,i,pref(i)),db.weight)
+ if(!g)return info('没有匹配的套餐，请检查餐次、偏好和菜品')
+ const n=db.groups.findIndex(x=>x.ids===g.ids)
+ box(`<div class="row"><h2>抽到的${meals[i]}套餐</h2><button onclick="groups(${i})">返回</button></div>
+ <h3>${esc(g.name)}</h3><p>${g.ids.length} 道菜 · 将保留锁定和已打卡的菜</p>
+ ${g.ids.map(id=>`<div class="pickrow"><div class="photo">${photo(dish(id))}</div>${esc(dish(id).name)}</div>`).join('')}
+ <div class="row"><button onclick="randomSet(${i})">再抽一次</button>${chip('就吃这套','useGroup('+n+',true)',true)}</div>`)
+}
+function useGroup(n,auto=false){
+ const g=db.groups[n]
+ if(done(today()[g.i]))return info('请先取消完成本餐')
+ if(!g.ids.length||g.ids.some(id=>!dish(id)?.slots.includes(g.i)))return info('有菜品已删除或餐次不符，请编辑套餐')
+ mutate(()=>applySet(db,key,g,auto));go(0);info('已选用 '+g.name)
 }
 function prefs(i=-1){
  box(`<h2>临时偏好</h2><div class="wrap">${['全局',...meals].map((s,n)=>chip(s,'prefs('+(n-1)+')',i===n-1)).join('')}</div>
@@ -112,7 +158,7 @@ function prefs(i=-1){
 }
 function setPref(i,n){if(i<0)tag=n;else preferences[i]=n;prefs(i)}
 function planBox(i){
- box(`<h2>每日搭配</h2><div class="wrap">${chips(meals,'planBox',i)}</div><p>按分类设置数量，或只增加不限分类的道数。默认每餐一道。</p>
+ box(`<h2>每日搭配 ${helpButton(3)}</h2><div class="wrap">${chips(meals,'planBox',i)}</div><p>按分类设置数量，或只增加不限分类的道数。默认每餐一道。</p>
  ${['',...db.categories].map((c,j)=>`<div class="row"><b>${esc(c||'不限分类')}</b><div><button onclick="planStep(${i},${j},-1)">−</button> ${db.plans[i].filter(x=>x===c).length} <button onclick="planStep(${i},${j},1)">＋</button></div></div>`).join('')}
  <button onclick="closeBox()">仅保存方案</button><button class="on" onclick="applyPlan(${i})">应用到今天</button>`)
 }
@@ -122,7 +168,16 @@ function planStep(i,j,n){
  else if(n<0&&idx>=0)p.splice(idx,1)
  save();planBox(i)
 }
-function applyPlan(i){if(done(today()[i]))return info('请先取消完成本餐');mutate(()=>{if(roll(db,key,i,pref(i)))info('部分分类没有可用菜品')})}
+function applyPlan(i){
+ if(done(today()[i]))return info('请先取消完成本餐')
+ const before=today()[i]
+ const missed=roll(db,key,i,pref(i))
+ const next=today()[i]
+ today()[i]=before
+ const commit=()=>mutate(()=>{today()[i]=next})
+ if(missed)ask('缺少 '+missed+' 道匹配菜品，应用后共 '+next.length+' 道。仍要应用吗？',commit)
+ else commit()
+}
 
 function drawBox(i=-1,avoid=true){
  clearTimeout(drawTimer)
@@ -178,10 +233,20 @@ function saveCategory(i,remove=false){
  if(save()&&page===4)draft.cat=name
  closeBox();render()
 }
+function miniProgress(k){
+ return '<span class="daybars">'+meals.map((s,i)=>{
+  const m=db.history[k]?.[i]||[],n=count(m)
+  return `<i aria-label="${s} ${n}/${m.length}" class="${complete(m)?'full':''}"><em style="width:${complete(m)?100:n*100/(m.length||1)}%"></em></i>`
+ }).join('')+'</span>'
+}
 function calendarMeals(){
- return db.history[selected]?.map((m,i)=>`<section><h3>${meals[i]}　${count(m)}/${m.length}</h3>
- ${m.map((r,j)=>`<div class="row"><b>${esc(r.name)}</b>${chip(r.ate?'✓ 已吃':'打卡','checkItem('+i+','+j+',true)',r.ate)}</div>`).join('')}
- <div class="row actions">${mealChecks(m,i,true)}</div></section>`).join('')||'<p>这一天还没有记录</p>'
+ return db.history[selected]?.map((m,i)=>{
+ const n=count(m)
+ return `<section class="logmeal"><div class="row"><h3>${meals[i]} ${helpButton(2)}</h3><b>${complete(m)?'已完成':n?'进行中':m.length?'未打卡':'未安排'} · ${n}/${m.length}</b></div>
+ <progress aria-label="${meals[i]}打卡进度" value="${n}" max="${m.length||1}"></progress>
+ ${m.map((r,j)=>`<div class="checkrow"><b>${esc(r.name)}</b>${chip(r.ate?'✓ 已吃':'打卡','checkItem('+i+','+j+',true)',r.ate)}</div>`).join('')}
+ <div class="row actions">${mealChecks(m,i,true)}</div></section>`
+ }).join('')||'<p>这一天还没有记录</p>'
 }
 function viewPhoto(){
  box(`<div class="row"><b>原图 · 双指缩放</b><button onclick="closeBox()">关闭</button></div><div class="zoom">${photo(draft)}</div>`)
@@ -190,7 +255,7 @@ function originalReady(name){
  if(page===4&&pendingPhoto===draft.id){draft.pic=name;editor()}else Device.cancelPhoto()
 }
 function about(){
- return `<section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.2.0</p>
+ return `<section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.2.1</p>
  <button class="row" onclick="Device.link(0)"><img class="avatar" src="avatar.png"><span>Chance Sun<br>@zdzzsc</span></button>
  <button onclick="Device.link(0)">GitHub 个人主页 ↗</button><button onclick="Device.link(2)">问题反馈 ↗</button>
  <button onclick="Device.link(1)">github.com/zdzzsc/MealTime ↗</button>

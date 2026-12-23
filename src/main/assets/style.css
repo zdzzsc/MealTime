@@ -29,7 +29,7 @@ aside{padding-top:5vh}canvas{max-width:42vh;margin:auto}
 .switch{display:flex;border-radius:32px;background:#ece8d9;padding:4px}.switch button{flex:1;padding:10px}
 .tools{margin:12px 0}.meal{padding:8px 12px 10px}.meal h3{flex:1}.meal h3 small{font-weight:400}
 .plates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.single{grid-template-columns:100%}.strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.strip article{flex:0 0 48%;scroll-snap-align:start}
+.single{grid-template-columns:100%}
 .plates .photo,.pickrow .photo,#drawcard .photo{border-radius:12px}
 .plates .photo{height:106px}.single .photo{height:145px}
 .plates button,.actions button{font-size:13px;padding:7px 6px;flex:none}
@@ -41,3 +41,11 @@ aside{padding-top:5vh}canvas{max-width:42vh;margin:auto}
 input[type=checkbox]{width:22px;height:22px;vertical-align:middle;accent-color:#506e37}
 .avatar{width:56px;height:56px;border-radius:50%}#drawcard{font-size:42px;background:#f2ebd3;margin:10px 0;border-radius:16px;overflow:hidden}
 #drawcard h3{font-size:20px;padding:12px;overflow-wrap:anywhere}.zoom img{width:100%}details{padding:10px 0}summary{color:#456336}
+.help{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;border:1.5px solid #66824d;width:23px;height:23px;padding:0;border-radius:50%;font-size:15px;color:#506e37;background:#f2f4e3}
+dialog{width:min(90vw,380px);border:none;border-radius:20px;background:#fffaf1;color:inherit;padding:22px}dialog p{margin:12px 0;line-height:1.8}dialog::backdrop{background:#1f261f77}
+.checkrow{display:flex;align-items:center;justify-content:space-between;min-height:68px;border-bottom:1px solid #ebe5d6;gap:14px;margin:0}
+.checkrow b,.checkrow span,.set h3{overflow-wrap:anywhere}
+.checkrow button,.logmeal .actions button{min-height:44px;padding:8px 18px;flex:none}
+.logmeal progress{height:16px;margin:9px 0 0}.logmeal .actions{margin-top:17px;gap:14px;justify-content:flex-end}.logmeal{padding:18px}
+.daybars{display:flex;gap:2px;margin:5px 2px 0}.daybars i{height:5px;flex:1;border-radius:5px;overflow:hidden;background:#e3ddcf}.daybars em{display:block;background:#ea9834;height:100%}.daybars .full em{background:#658349}.on .daybars i{background:#ffffff42}.on .daybars .full em{background:#c9f584}.cal button{min-height:50px;border-radius:14px}
+.set{border-top:1px solid #e8dfd1;padding:12px 0}.set p{overflow-wrap:anywhere}

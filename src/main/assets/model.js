@@ -17,6 +17,8 @@ function upgrade(o){
  o.dataCap??=1024
  o.mode??=0
  o.autoCustom??=false
+ o.autoFold??=true
+ if(!Array.isArray(o.folds))o.folds=[]
  o.groups??=[]
  o.randomSets??=[false,false,false]
  o.categories??=defaults.slice()
@@ -50,7 +52,7 @@ function options(db,key,i,{tag=-1,fav=false,cat='',avoid=true,exclude=[],skip=[]
 }
 function roll(db,key,i,pref={},plan=db.plans[i]){
  const day=db.history[key],old=day[i]
- if(old.some(r=>r.done))return 0
+ if(complete(old))return 0
  const keep=old.filter(r=>r.ate||r.lock),unused=plan.slice()
  day[i]=keep
  for(const r of keep){
@@ -72,7 +74,7 @@ function roll(db,key,i,pref={},plan=db.plans[i]){
  return missed
 }
 function complete(m){
- return m.length>0&&m.some(r=>r.ate)&&(m.every(r=>r.ate)||m.some(r=>r.done))
+ return m.length>0&&!m.some(r=>r.editing)&&m.some(r=>r.ate)&&(m.every(r=>r.ate)||m.some(r=>r.done))
 }
 function setCandidates(db,key,i,{fav=false,tag=-1}={}){
  const byId=new Map(db.dishes.map(d=>[d.id,d]))
@@ -92,7 +94,7 @@ function setCandidates(db,key,i,{fav=false,tag=-1}={}){
 function applySet(db,key,g,auto){
  const m=db.history[key][g.i]
  const dishes=g.ids.map(id=>db.dishes.find(d=>d.id===id))
- if(!dishes.length||m.some(r=>r.done)||dishes.some(d=>!d?.slots.includes(g.i)))return false
+ if(!dishes.length||complete(m)||dishes.some(d=>!d?.slots.includes(g.i)))return false
  const kept=m.filter(r=>r.ate||r.lock)
  for(const d of dishes)if(!kept.some(r=>r.id===d.id))kept.push({...item(d,auto),setName:g.name})
  db.history[key][g.i]=kept
@@ -118,7 +120,7 @@ function valid(o){
  if(!o||![1,2].includes(o.version))return false
  upgrade(o)
  return arr(o.labels,t=>str(t)&&t.trim()&&t.length<=40)&&cap(o.capacity)&&cap(o.dataCap)&&id(o.weight)&&o.weight>=1&&o.weight<=10&&
- [0,1].includes(o.mode)&&bool(o.autoCustom)&&arr(o.categories,str)&&arr(o.plans,a=>arr(a,str)&&a.length<=100)&&o.plans.length===3&&
+ [0,1].includes(o.mode)&&bool(o.autoCustom)&&bool(o.autoFold)&&arr(o.folds,x=>x===null||bool(x))&&arr(o.categories,str)&&arr(o.plans,a=>arr(a,str)&&a.length<=100)&&o.plans.length===3&&
  arr(o.randomSets,bool)&&o.randomSets.length===3&&arr(o.groups,g=>str(g.name)&&[0,1,2].includes(g.i)&&arr(g.ids,id))&&[0,3,5,7].includes(o.days)&&Array.isArray(o.dishes)&&
  new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&str(d.cat)&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,o.labels.length)&&
  (d.pic===null||(id(d.pic)&&d.pic>=0&&d.pic<9)||(str(d.pic)&&(/^[a-f0-9]{64}[.]jpg$/.test(d.pic)||/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(d.pic)))))&&

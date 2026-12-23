@@ -19,7 +19,7 @@ function save(){
  }catch(e){db=upgrade(JSON.parse((window.Device?Device.load():localStorage.menu)||"null")||fresh());if(window.Device)Device.discard();info('保存失败，请检查可用空间与容量上限');return false}
 }
 function closeBox(){if(restoring){restoring=false;if(window.Device)Device.discard()}clearTimeout(drawTimer);modal.hidden=true;modal.innerHTML=''}
-function box(html){modal.innerHTML='<section>'+html+'</section>';modal.hidden=false;modal.scrollTop=0}
+function box(html){clearUndo();modal.innerHTML='<section>'+html+'</section>';modal.hidden=false;modal.scrollTop=0}
 modal.onclick=e=>{if(e.target===modal)closeBox()}
 function ask(message,fn){
  box(`<h3>${esc(message)}</h3><div class="row"><button onclick="closeBox()">取消</button><button class="danger" id="yes">确认</button></div>`)
@@ -29,10 +29,10 @@ function back(){if($("dialog[open]"))$("dialog[open]").close();else if(!modal.hi
 let lastPoll=Date.now()
 function tick(){
  if(date()===key){if(window.Device&&document.visibilityState==="visible"&&Date.now()-lastPoll>3600000){lastPoll=Date.now();Device.check(false)}return}
- selected=key=date();preferences.fill(-1);undo=null;onlyFav=false;tag=-1;closeBox();startDay(db,key);save()
+ selected=key=date();preferences.fill(-1);clearUndo();onlyFav=false;tag=-1;closeBox();startDay(db,key);save()
  if(page!==4)render()
 }
-function go(n){if(page===4&&window.Device)Device.cancelPhoto();closeBox();page=n;render();window.scrollTo(0,0)}
+function go(n){if(n!==0&&n!==2)clearUndo();if(page===4&&window.Device)Device.cancelPhoto();closeBox();page=n;render();window.scrollTo(0,0)}
 const icons=['M3 11L12 3L21 11V21H15V14H9V21H3Z','M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M3 5H21V21H3ZM7 3V8M17 3V8M3 11H21M8 16H12','M7 8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M3 22q0 -8 9 -8t9 8']
 icons[5]='M3 3V21H22M8 17V11M13 17V5M18 17V8'
 function render(){
@@ -79,7 +79,7 @@ async function picture(file){
  }catch(e){info('图片无法读取，请更换图片')}finally{btn.disabled=false;URL.revokeObjectURL(url)}
 }
 function updateMenu(){
- undo=null
+ clearUndo()
  today().forEach((m,i)=>{
   today()[i]=m.filter(r=>{
    if(r.ate||done(m))return true
@@ -113,7 +113,7 @@ function calendar(){
 function month(n){let d=new Date(selected+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+n);selected=date(d);calendar()}
 function settings(){
  main.innerHTML=`<header><h1>我的食光</h1><div class="toast">• ◡ •</div></header>
- <section><h3>三餐搭配</h3><button onclick="groups(0)">管理套餐 ›</button><button onclick="planBox(0)">配置每日搭配 ›</button><div class="row"><span>自定义模式零点也推荐 ${helpButton(0)}</span><input aria-label="自定义模式零点也推荐" type="checkbox" ${db.autoCustom?'checked':''} onchange="db.autoCustom=this.checked;save()"></div></section>
+ <section><h3>三餐搭配</h3><label class="row">完成餐次自动折叠<input type="checkbox" ${db.autoFold?"checked":""} onchange="changeAutoFold(this.checked)"></label><button onclick="groups(0)">管理套餐 ›</button><button onclick="planBox(0)">配置每日搭配 ›</button><div class="row"><span>自定义模式零点也推荐 ${helpButton(0)}</span><input aria-label="自定义模式零点也推荐" type="checkbox" ${db.autoCustom?'checked':''} onchange="db.autoCustom=this.checked;save()"></div></section>
  <section><h3>菜品分类</h3><div class="wrap">${db.categories.map((c,i)=>chip(esc(c),'categoryBox('+i+')')).join('')}${chip('＋ 分类','categoryBox()')}</div></section>${controls()}${storagePanel()}<section><h3>智能防重复</h3><p>尽量避开当天其他餐和近期菜单。菜品不足时，从最早的一天开始放宽。</p><div class="wrap">${[0,3,5,7].map(n=>chip(n?n+' 天':'仅当天','db.days='+n+';save();settings()',db.days===n)).join('')}</div></section>
  <section><h3>备份与恢复</h3><p>${db.dishes.length} 道菜 · ${Object.keys(db.history).length} 天记录</p><p>ZIP 包含照片、菜谱、日历与设置。请妥善保存，卸载前先备份。</p>
  <button class="primary" onclick="Device.backup(false)">导出 ZIP 备份</button><button style="width:100%" onclick="Device.backup(true)">从 ZIP 恢复</button></section>
@@ -127,11 +127,21 @@ function restore(raw){
  try{
  let data=JSON.parse(raw)
  if(!valid(data))throw Error()
- restoring=true;ask('用备份中的 '+data.dishes.length+' 道菜和全部记录覆盖本机数据？',()=>{
+ restoring=true;ask('此操作会覆盖现有菜谱、图片和全部打卡记录，无法撤销。确认用备份中的 '+data.dishes.length+' 道菜和全部记录覆盖本机数据？',()=>{
  db=data;startDay(db,key)
- if(save()){preferences.fill(-1);undo=null;onlyFav=false;tag=filter=-1;go(0);info('恢复成功')}
+ if(save()){preferences.fill(-1);clearUndo();onlyFav=false;tag=filter=-1;go(0);info('恢复成功')}
  })
  }catch(e){if(window.Device)Device.discard();info('备份内容无效，未修改本机数据')}
 }
 
 startDay(db,key);save();render();setInterval(tick,1000);if(window.Device)Device.check(false)
+let lastAction='',lastTime=0
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ const action=b.getAttribute('onclick')||b.id
+ if(!action||!/(checkItem|mealAction|lockItem|randomOne|reroll|submitDish|removeItem|removeDish|draw$|saveSet|apply$|backup|reopen|useGroup|takeCard|foldMeal|Device.check|yes$)/.test(action))return
+ const now=performance.now()
+ if(action===lastAction&&now-lastTime<450){e.preventDefault();e.stopImmediatePropagation();return}
+ lastTime=now;lastAction=action
+},true)

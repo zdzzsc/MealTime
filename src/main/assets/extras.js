@@ -39,7 +39,7 @@ function summary(db,key,days,id){
    let row=rank.get(r.id)||{id:r.id,n:0}
    row.name=r.name;row.n++;rank.set(r.id,row)
    })
-   if(eaten&&(m.every(r=>r.ate)||m.some(r=>r.done))){completed++;finished++}
+   if(eaten&&!m.some(r=>r.editing)&&(m.every(r=>r.ate)||m.some(r=>r.done))){completed++;finished++}
    if(eaten){mealCount++;count++;slots[i]++;week[new Date(k+"T12:00:00").getDay()]++}
   })
   if(finished===3)full++

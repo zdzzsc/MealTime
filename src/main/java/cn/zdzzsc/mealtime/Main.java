@@ -16,6 +16,9 @@ import java.nio.charset.StandardCharsets;
 public class Main extends Activity {
     WebView web;
     AtomicFile file;
+    MealsDb database;
+    Updates updates;
+    String pending;
     
     ValueCallback<Uri[]> photo;
     public void onCreate(Bundle b){
@@ -23,20 +26,25 @@ public class Main extends Activity {
         file=new AtomicFile(new File(getFilesDir(),"menu.json"));
         images=new File(getFilesDir(),"photos");
         images.mkdirs();
+        database=new MealsDb(this);
+        updates=new Updates(this);
         web=new WebView(this);
         setContentView(web);
         getWindow().setStatusBarColor(0xff40572e);
         web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setBuiltInZoomControls(true);
+        web.getSettings().setDisplayZoomControls(false);
         web.getSettings().setAllowContentAccess(false);
         web.setWebViewClient(new WebViewClient(){
             public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 Uri u=r.getUrl();
                 if("photos.local".equals(u.getHost())){
                     String name=u.getLastPathSegment();
-                    try{if(name!=null&&photoName(name))return new WebResourceResponse("image/jpeg",null,new FileInputStream(new File(images,name)));}
+                    try{if(name!=null&&photoName(name))return original(name);}
                     catch(Exception ignored){}
                     return new WebResourceResponse("text/plain","UTF-8",null);
                 }
+                if(!"file".equals(u.getScheme()))return new WebResourceResponse("text/plain","UTF-8",null);
                 return null;
             }
             public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
@@ -52,11 +60,21 @@ public class Main extends Activity {
         web.addJavascriptInterface(new Store(),"Device");
         web.loadUrl("file:///android_asset/index.html");
     }
-    synchronized byte[] read() throws IOException {return file.readFully();}
+    WebResourceResponse original(String name)throws IOException{
+        File img=new File(images,name);
+        android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();
+        opt.inJustDecodeBounds=true;
+        android.graphics.BitmapFactory.decodeFile(img.getPath(),opt);
+        return new WebResourceResponse(opt.outMimeType==null?"image/jpeg":opt.outMimeType,null,new FileInputStream(img));
+    }
+    synchronized byte[] read() throws Exception {
+        String json=database.read();
+        return json.isEmpty()?file.readFully():json.getBytes(StandardCharsets.UTF_8);
+    }
     File images;
     final Object ioLock=new Object();
     volatile boolean importing=false;
-    static final int META_LIMIT=40*1024*1024;
+    static final int META_LIMIT=Integer.MAX_VALUE-8;
     static boolean photoName(String name){return name.matches("[0-9a-f]{64}[.]jpg");}
     Set<String> refs(String json)throws Exception{
         JSONArray dishes=new JSONObject(json).getJSONArray("dishes");
@@ -78,7 +96,7 @@ public class Main extends Activity {
     }
     void sweep(Set<String> names){
         File[] files=images.listFiles();
-        if(files!=null)for(File f:files)if(!names.contains(f.getName()))f.delete();
+        if(files!=null)for(File f:files)if(!f.getName().equals(pending)&&!names.contains(f.getName()))f.delete();
     }
     long copy(InputStream in,OutputStream out,long limit)throws IOException{
         byte[] b=new byte[65536];int n;long count=0;
@@ -93,7 +111,7 @@ public class Main extends Activity {
         File tmp=File.createTempFile("img",".tmp",images);
         try{
             try(FileOutputStream out=new FileOutputStream(tmp)){
-                copy(new DigestInputStream(in,hash),out,Math.min(limit,8L*1024*1024));
+                copy(new DigestInputStream(in,hash),out,limit);
             }
             String name=String.format(Locale.ROOT,"%064x",new java.math.BigInteger(1,hash.digest()))+".jpg";
             if(expected!=null&&!expected.equals(name))throw new IOException();
@@ -122,8 +140,8 @@ public class Main extends Activity {
             String json=out.toString("UTF-8");
             Set<String> names=refs(json);
             int mb=new JSONObject(json).optInt("capacity",1024);
-            if(mb<1||mb>65536)throw new IOException();
-            long left=mb*1048576L-out.size();
+            if(mb<0||mb>65536)throw new IOException();
+            long left=mb==0?Long.MAX_VALUE:mb*1048576L;
             while(!names.isEmpty()){
                 String name=z.getNextEntry().getName();
                 if(!names.remove(name))throw new IOException();
@@ -135,14 +153,24 @@ public class Main extends Activity {
         }
     }
     class Store {
-        @JavascriptInterface public void github(){
+        @JavascriptInterface public boolean setting(int i){return updates.setting(i);}
+        @JavascriptInterface public void configure(int i,boolean b){updates.configure(i,b);}
+        @JavascriptInterface public void check(boolean manual){updates.check(manual);}
+        @JavascriptInterface public long lastCheck(){return updates.last();}
+        @JavascriptInterface public void selectOriginal(){runOnUiThread(()->pick(4));}
+        @JavascriptInterface public void clean(){
+            runOnUiThread(()->web.clearCache(true));
+            pending=null;discard();updates.clean();tell("已清理临时文件");
+        }
+        @JavascriptInterface public void link(int index){
+            String url="https://github.com/zdzzsc"+(index==0?"":index==1?"/MealTime":"/MealTime/issues");
             runOnUiThread(()->{
-                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/zdzzsc/MealTime")));}
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
                 catch(Exception e){tell("未找到浏览器");}
             });
         }
-        @JavascriptInterface public long usage(){
-            try{byte[] b=read();return b.length+bytes(refs(new String(b,StandardCharsets.UTF_8)));}
+        @JavascriptInterface public long size(int i){
+            try{byte[] b=read();return i==1?b.length:bytes(refs(new String(b,StandardCharsets.UTF_8)));}
             catch(Exception e){return 0;}
         }
         @JavascriptInterface public void discard(){
@@ -161,7 +189,7 @@ public class Main extends Activity {
         @JavascriptInterface public String load(){
             try{return new String(read(),StandardCharsets.UTF_8);}
             catch(FileNotFoundException e){return "";}
-            catch(IOException e){return "!";}
+            catch(Exception e){return "!";}
         }
         @JavascriptInterface public boolean save(String s){
             synchronized(ioLock){
@@ -170,16 +198,14 @@ public class Main extends Activity {
                 Set<String> names;
                 try{
                     names=refs(s);
-                    long cap=new JSONObject(s).getLong("capacity");
-                    if(cap<1||cap>65536||bytes(names)+data.length>cap*1048576L)return false;
-                }catch(Exception e){return false;}
-                FileOutputStream out=null;
-                try{
-                    out=file.startWrite();
-                    out.write(data);
-                    file.finishWrite(out);if(!importing)sweep(names);
+                    JSONObject obj=new JSONObject(s);
+                    long cap=obj.getLong("capacity"),meta=obj.getLong("dataCap"),used=bytes(names);
+                    if(cap<0||cap>65536||meta<0||meta>65536||(cap>0&&used>cap*1048576L)||(meta>0&&data.length>meta*1048576L))return false;
+                    database.write(obj);
+                    if(pending!=null&&names.contains(pending))pending=null;
+                    if(!importing)sweep(names);
                     return true;
-                }catch(IOException e){file.failWrite(out);return false;}
+                }catch(Exception e){return false;}
             }
         }
         @JavascriptInterface public void backup(boolean restore){runOnUiThread(()->pick(restore?2:1));}
@@ -187,7 +213,7 @@ public class Main extends Activity {
     void pick(int code){
         Intent i=new Intent(code==1?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType(code==3?"image/*":code==2?"*/*":"application/zip");
+        i.setType(code>=3?"image/*":code==2?"*/*":"application/zip");
         if(code==1)i.putExtra(Intent.EXTRA_TITLE,"今日食光.zip");
         try{startActivityForResult(i,code);}catch(Exception e){
             if(code==3&&photo!=null){photo.onReceiveValue(null);photo=null;}
@@ -206,12 +232,28 @@ public class Main extends Activity {
         new Thread(()->{
             try{
                 synchronized(ioLock){
-                    if(code==1){exportZip(uri);tell("备份已保存");}
+                    if(code==4){
+                        String name;
+                        try(InputStream in=getContentResolver().openInputStream(uri)){
+                            JSONObject current=new JSONObject(new Store().load());
+                            long cap=current.getLong("capacity");
+                            name=put(in,null,cap==0?Long.MAX_VALUE:cap*1048576L);
+                            Set<String> names=refs(current.toString());
+                            names.add(name);
+                            if(cap>0&&bytes(names)>cap*1048576L)throw new IOException();
+                            android.graphics.BitmapFactory.Options op=new android.graphics.BitmapFactory.Options();
+                            op.inJustDecodeBounds=true;
+                            android.graphics.BitmapFactory.decodeFile(new File(images,name).getPath(),op);
+                            if(op.outWidth<=0)throw new IOException();
+                            pending=name;
+                        }
+                        runOnUiThread(()->web.evaluateJavascript("originalReady('"+name+"')",null));
+                    }else if(code==1){exportZip(uri);tell("备份已保存");}
                     else importZip(uri);
                 }
             }catch(Exception e){new Store().discard();tell("操作失败，请检查文件和存储空间");}
         }).start();
     }
     public void onBackPressed(){web.evaluateJavascript("back()",r->{if(!"true".equals(r))finish();});}
-    protected void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.tick && tick()",null);}
+    protected void onResume(){super.onResume();if(updates!=null)updates.check(false);if(web!=null)web.evaluateJavascript("window.tick && tick()",null);}
 }

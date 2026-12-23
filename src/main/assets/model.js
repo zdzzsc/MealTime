@@ -9,51 +9,84 @@ function fresh(){
  tags:[[2],[0,2,5],[2,4],[4],[3],[1,4],[0],[0,5],[2,4]][i],note:'',fav:false}))}
 }
 
+const defaults=['主食','荤菜','素菜','汤类','饮品','水果','小吃','套餐']
 function upgrade(o){
  o.labels??=tags.slice()
  o.weight??=2
  o.capacity??=1024
+ o.dataCap??=1024
+ o.mode??=0
+ o.autoCustom??=false
+ o.groups??=[]
+ o.categories??=defaults.slice()
+ o.plans??=[[''],[''],['']]
+ if(o.version===1){
+  for(const d of o.dishes)d.cat=['主食','小吃','主食','套餐','套餐','素菜','荤菜','汤类','素菜'][d.id-1]||''
+  for(const [k,day] of Object.entries(o.history))o.history[k]=day.map(r=>r?[{...r,cat:o.dishes.find(d=>d.id===r.id)?.cat||'',auto:true}]:[])
+  o.version=2
+ }
  return o
 }
 function pick(pool,weight,random=Math.random){
  let ticket=random()*pool.reduce((n,d)=>n+(d.fav?weight:1),0)
  return pool.find(d=>(ticket-=d.fav?weight:1)<0)
 }
-function options(db,key,i,tag=-1,favs=false){
- const day=db.history[key],current=day[i]
- let pool=db.dishes.filter(d=>(!favs||d.fav)&&d.slots.includes(i)&&(tag<0||d.tags.includes(tag)))
+function item(d,auto=false,slot=''){
+ return {id:d.id,name:d.name,cat:d.cat||'',lock:false,ate:false,auto,slot}
+}
+function options(db,key,i,{tag=-1,fav=false,cat='',avoid=true,exclude=[],skip=[],allowExisting=false}={}){
+ const day=db.history[key]||[[],[],[]]
+ let pool=db.dishes.filter(d=>(!fav||d.fav)&&(i<0||d.slots.includes(i))&&(tag<0||d.tags.includes(tag))&&(!cat||d.cat===cat)&&!exclude.includes(d.id)&&(allowExisting||!day[i]?.some(r=>r.id===d.id)))
  function prefer(fn){const next=pool.filter(fn);if(next.length)pool=next}
- prefer(d=>!day.some((r,j)=>j!==i&&r?.id===d.id))
- prefer(d=>d.id!==current?.id)
+ prefer(d=>!skip.includes(d.id))
+ if(!avoid)return pool
+ prefer(d=>!day.flat().some(r=>r.id===d.id))
  for(let n=1;n<=db.days;n++){
   const old=db.history[date(new Date(key+'T12:00:00'),-n)]
-  if(old)prefer(d=>!old.some(r=>r?.id===d.id))
+  if(old)prefer(d=>!old.flat().some(r=>r.id===d.id))
  }
  return pool
 }
-function assign(day,i,d){
- day[i]={id:d.id,name:d.name,lock:false,ate:false}
-}
-function fill(db,key,tag=-1,only=-1,missing=false,favs=false){
- const day=db.history[key] ||= [null,null,null]
- let count=0
- for(let i=0;i<3;i++){
-  if((only>=0&&i!==only)||day[i]?.lock||day[i]?.ate||(missing&&day[i]))continue
-  const pool=options(db,key,i,tag,favs)
-  const d=pick(pool,db.weight||2)
-  if(d&&d.id!==day[i]?.id){assign(day,i,d);count++}
+function roll(db,key,i,pref={},plan=db.plans[i]){
+ const day=db.history[key],old=day[i]
+ if(old.some(r=>r.done))return 0
+ const keep=old.filter(r=>r.ate||r.lock),unused=plan.slice()
+ day[i]=keep
+ for(const r of keep){
+  let j=unused.indexOf(r.cat)
+  if(j<0)j=unused.indexOf('')
+  if(j>=0)unused.splice(j,1)
  }
- return count
+ const skip=old.map(r=>r.id)
+ let missed=0
+ for(const cat of unused.sort((a,b)=>Number(!a)-Number(!b))){
+  const d=pick(options(db,key,i,{...pref,skip,cat}),db.weight)
+  if(d)keep.push(item(d,true,cat))
+  else{
+   missed++
+   const fallback=old.find(r=>(!cat||r.cat===cat)&&!keep.some(k=>k.id===r.id))
+   if(fallback)keep.push(fallback)
+  }
+ }
+ return missed
+}
+function startDay(db,key){
+ if(db.history[key])return
+ db.history[key]=[[],[],[]]
+ if(!db.mode||db.autoCustom)meals.forEach((_,i)=>roll(db,key,i))
 }
 function valid(o){
  const id=Number.isSafeInteger,str=x=>typeof x==='string',bool=x=>typeof x==='boolean'
  const list=(a,n)=>Array.isArray(a)&&a.every(i=>id(i)&&i>=0&&i<n)
- if(!o||typeof o!=='object')return false
+ const arr=(a,f)=>Array.isArray(a)&&a.every(f)
+ const cap=n=>id(n)&&n>=0&&n<=65536
+ if(!o||![1,2].includes(o.version))return false
  upgrade(o)
- if(!Array.isArray(o.labels)||!o.labels.every(t=>str(t)&&t.trim()&&t.length<=40)||!id(o.capacity)||o.capacity<1||o.capacity>65536||!id(o.weight)||o.weight<1||o.weight>10)return false
- return o?.version===1&&[0,3,5,7].includes(o.days)&&Array.isArray(o.dishes)&&
- new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,o.labels.length)&&
+ return arr(o.labels,t=>str(t)&&t.trim()&&t.length<=40)&&cap(o.capacity)&&cap(o.dataCap)&&id(o.weight)&&o.weight>=1&&o.weight<=10&&
+ [0,1].includes(o.mode)&&bool(o.autoCustom)&&arr(o.categories,str)&&arr(o.plans,a=>arr(a,str)&&a.length<=100)&&o.plans.length===3&&
+ arr(o.groups,g=>str(g.name)&&[0,1,2].includes(g.i)&&arr(g.ids,id))&&[0,3,5,7].includes(o.days)&&Array.isArray(o.dishes)&&
+ new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&str(d.cat)&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,o.labels.length)&&
  (d.pic===null||(id(d.pic)&&d.pic>=0&&d.pic<9)||(str(d.pic)&&(/^[a-f0-9]{64}[.]jpg$/.test(d.pic)||/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(d.pic)))))&&
- o.history&&Object.getPrototypeOf(o.history)===Object.prototype&&Object.entries(o.history).every(([k,a])=>/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(a)&&a.length===3&&a.every(r=>r===null||(id(r.id)&&str(r.name)&&bool(r.ate)&&bool(r.lock))))
+ o.history&&Object.getPrototypeOf(o.history)===Object.prototype&&Object.entries(o.history).every(([k,a])=>/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(a)&&a.length===3&&a.every(m=>arr(m,r=>id(r.id)&&str(r.name)&&str(r.cat)&&bool(r.ate)&&bool(r.lock))))
 }
-if(typeof module!=='undefined')module.exports={upgrade,pick,fresh,date,options,assign,fill,valid}
+if(typeof module!=='undefined')module.exports={upgrade,pick,fresh,date,options,item,roll,startDay,valid}

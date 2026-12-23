@@ -6,7 +6,7 @@ function date(d=new Date(),offset=0){
 function fresh(){
  return {version:1,days:3,history:{},dishes:'鸡蛋三明治 蓝莓酸奶 葱花蛋饼 番茄牛腩饭 照烧鸡腿饭 麻婆豆腐 清炒虾仁 南瓜浓汤 番茄炒蛋'.split(' ').map((name,i)=>({
  id:i+1,name,pic:i,slots:[[0],[0],[0],[1],[1,2],[1,2],[1,2],[0,2],[1,2]][i],
- tags:[[2],[0,2,5],[2,4],[4],[3],[1,4],[0],[0,5],[2,4]][i],note:'',fav:false}))}
+ tags:[[2],[0,2,5],[2,4],[4],[3],[1,4],[0],[0,5],[2,4]][i],note:'',calories:0,fav:false}))}
 }
 
 const defaults=['主食','荤菜','素菜','汤类','饮品','水果','小吃','套餐']
@@ -18,13 +18,17 @@ function upgrade(o){
  o.mode??=0
  o.autoCustom??=false
  o.autoFold??=true
+ o.rerollConfirm??=true
+ o.calorieTarget??=0
+ o.calorieTolerance??=15
  if(!Array.isArray(o.folds))o.folds=[]
  o.groups??=[]
  o.randomSets??=[false,false,false]
  o.categories??=defaults.slice()
  o.plans??=[[''],[''],['']]
  if(o.version===1){
-  for(const d of o.dishes)d.cat=['主食','小吃','主食','套餐','套餐','素菜','荤菜','汤类','素菜'][d.id-1]||''
+  for(const d of o.dishes)d.calories??=0
+  for(const d of o.dishes)d.cat??=['主食','小吃','主食','套餐','套餐','素菜','荤菜','汤类','素菜'][d.id-1]||''
   for(const [k,day] of Object.entries(o.history))o.history[k]=day.map(r=>r?[{...r,cat:o.dishes.find(d=>d.id===r.id)?.cat||'',auto:true}]:[])
   o.version=2
  }
@@ -37,9 +41,9 @@ function pick(pool,weight,random=Math.random){
 function item(d,auto=false,slot=''){
  return {id:d.id,name:d.name,cat:d.cat||'',lock:false,ate:false,auto,slot}
 }
-function options(db,key,i,{tag=-1,fav=false,cat='',avoid=true,exclude=[],skip=[],allowExisting=false}={}){
+function options(db,key,i,{tag=-1,fav=false,cat='',avoid=true,exclude=[],skip=[],allowExisting=false,calorieTarget=0,calorieTolerance=15}={}){
  const day=db.history[key]||[[],[],[]]
- let pool=db.dishes.filter(d=>(!fav||d.fav)&&(i<0||d.slots.includes(i))&&(tag<0||d.tags.includes(tag))&&(!cat||d.cat===cat)&&!exclude.includes(d.id)&&(allowExisting||!day[i]?.some(r=>r.id===d.id)))
+ let pool=db.dishes.filter(d=>(!calorieTarget||!d.calories||Math.abs(d.calories-calorieTarget)<=calorieTarget*calorieTolerance/100)&&(!fav||d.fav)&&(i<0||d.slots.includes(i))&&(tag<0||d.tags.includes(tag))&&(!cat||d.cat===cat)&&!exclude.includes(d.id)&&(allowExisting||!day[i]?.some(r=>r.id===d.id)))
  function prefer(fn){const next=pool.filter(fn);if(next.length)pool=next}
  if(!avoid)return pool
  prefer(d=>!day.flat().some(r=>r.id===d.id))
@@ -119,10 +123,10 @@ function valid(o){
  const cap=n=>id(n)&&n>=0&&n<=65536
  if(!o||![1,2].includes(o.version))return false
  upgrade(o)
- return arr(o.labels,t=>str(t)&&t.trim()&&t.length<=40)&&cap(o.capacity)&&cap(o.dataCap)&&id(o.weight)&&o.weight>=1&&o.weight<=10&&
+ return arr(o.labels,t=>str(t)&&t.trim()&&t.length<=40)&&cap(o.capacity)&&cap(o.dataCap)&&id(o.weight)&&o.weight>=1&&o.weight<=10&&id(o.calorieTarget)&&o.calorieTarget>=0&&o.calorieTarget<=10000&&id(o.calorieTolerance)&&o.calorieTolerance<=100&&
  [0,1].includes(o.mode)&&bool(o.autoCustom)&&bool(o.autoFold)&&arr(o.folds,x=>x===null||bool(x))&&arr(o.categories,str)&&arr(o.plans,a=>arr(a,str)&&a.length<=100)&&o.plans.length===3&&
  arr(o.randomSets,bool)&&o.randomSets.length===3&&arr(o.groups,g=>str(g.name)&&[0,1,2].includes(g.i)&&arr(g.ids,id))&&[0,3,5,7].includes(o.days)&&Array.isArray(o.dishes)&&
- new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&str(d.cat)&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,o.labels.length)&&
+ new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&str(d.cat)&&id(d.calories)&&d.calories>=0&&d.calories<=10000&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,o.labels.length)&&
  (d.pic===null||(id(d.pic)&&d.pic>=0&&d.pic<9)||(str(d.pic)&&(/^[a-f0-9]{64}[.]jpg$/.test(d.pic)||/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(d.pic)))))&&
  o.history&&Object.getPrototypeOf(o.history)===Object.prototype&&Object.entries(o.history).every(([k,a])=>/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(a)&&a.length===3&&a.every(m=>arr(m,r=>id(r.id)&&str(r.name)&&str(r.cat)&&bool(r.ate)&&bool(r.lock))))
 }

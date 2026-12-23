@@ -1,12 +1,12 @@
 let undo=null,preferences=[-1,-1,-1],pendingPhoto='',drawTimer
-const pref=i=>({tag:preferences[i]>=0?preferences[i]:tag,fav:onlyFav})
+const pref=i=>({tag:preferences[i]>=0?preferences[i]:tag,fav:onlyFav,calorieTarget:db.calorieTarget||0,calorieTolerance:db.calorieTolerance||15})
 const count=m=>m.filter(r=>r.ate).length
 
 const disabled=b=>b?'disabled':''
 const chips=(items,fn,active)=>items.map((s,i)=>chip(esc(s),fn+'('+i+')',active===i)).join('')
 function setMode(n){db.mode=n;save();home()}
 function home(){
- main.innerHTML=`<header><div><h1>今日食光 ❧</h1><p>${new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})}</p></div><div class="toast">• ◡ •</div></header>
+ main.innerHTML=`<header><div><h1>今日食光 ❧</h1><p>${new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})+' '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</p></div><div class="toast">• ◡ •</div></header>
  <div class="switch">${chips(['随机推荐','自定义'],'setMode',db.mode)}</div>
  <div class="row tools">${chip(onlyFav?'♥ 只看收藏':'临时偏好','prefs()',tag>=0||onlyFav||preferences.some(t=>t>=0))}${chip('搭配方案','planBox(0)')}${chip('⚄ 抽一张','drawBox()',true)}</div>
  ${today().every(done)?`<section class="dayDone"><h2>今天三餐已完成</h2><p>3 餐 · 实际吃了 ${today().reduce((sum,m)=>sum+count(m),0)} 道菜</p><progress max="3" value="3"></progress></section>`:''}
@@ -42,8 +42,8 @@ function foldMeal(i){
 function mealPanel(m,i){
  const closed=folded(i),protectedMeal=done(m)
  return `<section class="meal ${closed?'collapsed':''}" id="meal${i}">
- <div class="row"><button class="mealTitle" aria-expanded="${!closed}" onclick="foldMeal(${i})"><b>${['☀','☼','☾'][i]} ${meals[i]}</b>
- <small>${protectedMeal?'✓ 已完成':count(m)?'进行中':''} ${count(m)}/${m.length}</small><span>⌃</span></button>
+ <div class="row"><div class="mealTitleWrap"><button class="mealTitle" aria-expanded="${!closed}" onclick="foldMeal(${i})"><b>${['☀','☼','☾'][i]} ${meals[i]}</b>
+ <small>${db.randomSets[i]?'🎁 套餐优先':''} ${protectedMeal?'✓ 已完成':count(m)?'进行中':''} ${count(m)}/${m.length}</small><span class="foldIcon">⌃</span></button>
  ${protectedMeal?'':`<div class="mealTools"><button onclick="groups(${i})">套餐</button><button onclick="reroll(${i})">↻ 换一组</button></div>`}</div>
  <div class="mealBody" ${closed?'inert':''}><div>
  ${protectedMeal?readOnlyMeal(m,i,false):`<div class="plates ${m.length===1?'single':''}">${m.map((r,j)=>plate(r,i,j)).join('')}</div>
@@ -134,7 +134,7 @@ function changeAutoFold(on){
  save();settings()
 }
 function reroll(which,confirmed=false){
- if(which===-1&&!confirmed)return ask('重新推荐今天所有未完成的餐次？已吃和锁定的菜会保留。',()=>reroll(-1,true))
+ if(which===-1&&!confirmed&&db.rerollConfirm)return ask('重新推荐今天所有未完成的餐次？已吃和锁定的菜会保留。',()=>reroll(-1,true))
  let missed=0
  mutate(()=>today().forEach((m,i)=>{
   if(done(m)||(which!==-1&&which!==i))return
@@ -188,7 +188,7 @@ function groups(i){
  const sets=db.groups.map((g,n)=>({g,n})).filter(({g})=>g.i===i)
  box(`<div class="row"><h2>我的套餐 ${helpButton(1)}</h2><button onclick="closeBox()">关闭</button></div>
  <div class="wrap">${chips(meals,'groups',i)}</div>
- <label class="row">推荐时优先随机套餐<input type="checkbox" ${db.randomSets[i]?'checked':''} onchange="db.randomSets[${i}]=this.checked;save();groups(${i})"></label>
+ <p class="hint">当前状态会显示在首页餐次标题旁，避免误以为没有菜品。</p><label class="row">推荐时优先随机套餐<input type="checkbox" ${db.randomSets[i]?'checked':''} onchange="db.randomSets[${i}]=this.checked;save();groups(${i})"></label>
  <div class="row"><button onclick="editSet(${i})">＋ 新建套餐</button><button onclick="editSet(${i},-1,true)">保存当前餐</button></div>
  <button class="primary" onclick="randomSet(${i})">⚄ 随机抽套餐</button>
  ${sets.map(({g,n})=>`<div class="set"><div class="row"><h3>${esc(g.name)}</h3><small>${g.ids.length} 道</small></div>
@@ -235,7 +235,7 @@ function useGroup(n,auto=false,confirmed=false){
 }
 function prefs(i=-1){
  box(`<h2>临时偏好</h2><div class="wrap">${['全局',...meals].map((s,n)=>chip(s,'prefs('+(n-1)+')',i===n-1)).join('')}</div>
- <p>餐次优先，凌晨清空。影响随机换菜和抽卡。</p><div class="wrap">${[i<0?'不限':'跟随全局',...db.labels].map((s,n)=>chip(esc(s),'setPref('+i+','+(n-1)+')',(i<0?tag:preferences[i])===n-1)).join('')}</div>
+ <p>餐次优先，凌晨清空。影响随机换菜和抽卡。</p><label>热量目标（0 表示不筛选）</label><input type="number" min="0" max="10000" value="${db.calorieTarget||0}" onchange="db.calorieTarget=Math.max(0,+this.value||0);save()"><label>允许偏差 ${db.calorieTolerance||15}%</label><input type="range" min="0" max="50" value="${db.calorieTolerance||15}" onchange="db.calorieTolerance=+this.value;save()"><p class="muted">按目标值上下浮动，候选不足时自动放宽。</p><div class="wrap">${[i<0?'不限':'跟随全局',...db.labels].map((s,n)=>chip(esc(s),'setPref('+i+','+(n-1)+')',(i<0?tag:preferences[i])===n-1)).join('')}</div>
  ${chip('♥ 只看收藏','onlyFav=!onlyFav;prefs('+i+')',onlyFav)} ${chip('完成','go(0)',true)}`)
 }
 function setPref(i,n){if(i<0)tag=n;else preferences[i]=n;prefs(i)}
@@ -337,7 +337,7 @@ function originalReady(name){
  if(page===4&&pendingPhoto===draft.id){draft.pic=name;editor()}else Device.cancelPhoto()
 }
 function about(){
- return `<section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.2.2</p>
+ return `<section class="authorCard"><h2>作者信息</h2></section><section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.2.2</p>
  <details class="changes"><summary>更新内容</summary>
  <h3>v1.2.2 · 完成餐次保护</h3><p>完成后自动折叠，点餐次标题展开。可在「三餐搭配」关闭自动折叠。重新编辑和批量替换前会提示确认，菜单操作支持 5 秒撤销。</p>
  <h3>v1.2.1 · 套餐与进度</h3><p>新增随机套餐、三餐打卡进度和操作说明，修复多道菜显示不全。</p>

@@ -57,5 +57,5 @@ dialog{width:min(90vw,380px);border:none;border-radius:20px;background:#fffaf1;c
 .dayDone{background:#e5edcd;color:#345327;text-align:center}.dayDone h2{font-size:19px}.dayDone progress{max-width:230px}
 #undoBar{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;justify-content:space-between;width:min(92vw,460px);padding:6px 12px 6px 18px;border-radius:18px;background:#2d4026;color:#fff;box-shadow:0 5px 15px #26331f33}
 #undoBar span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#undoBar button{flex:none;color:#ffe39b;min-height:44px}body:has(#undoBar) output{bottom:155px}
-.changes{margin:14px 0;border-block:1px solid #ece4d5}.changes summary{padding:5px;font-weight:600}.changes h3{font-size:15px;margin-top:14px}.changes p{font-size:14px}
-@media(prefers-reduced-motion:reduce){.mealBody,.mealTitle span{transition:none}}
+.authorCard{margin-bottom:15px}.changes{margin:14px 0;border-block:1px solid #ece4d5}.changes summary{padding:5px;font-weight:600}.changes h3{font-size:15px;margin-top:14px}.changes p{font-size:14px}
+@media(prefers-reduced-motion:reduce){.mealBody,.mealTitle span{transition:none}}.authorCard{margin-bottom:15px}

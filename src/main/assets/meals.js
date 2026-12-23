@@ -337,9 +337,9 @@ function originalReady(name){
  if(page===4&&pendingPhoto===draft.id){draft.pic=name;editor()}else Device.cancelPhoto()
 }
 function about(){
- return `<section class="authorCard"><h2>作者信息</h2></section><section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.2.2</p>
+ return `<section class="authorCard"><h2>作者信息</h2></section><section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.2.3</p>
  <details class="changes"><summary>更新内容</summary>
- <h3>v1.2.2 · 完成餐次保护</h3><p>完成后自动折叠，点餐次标题展开。可在「三餐搭配」关闭自动折叠。重新编辑和批量替换前会提示确认，菜单操作支持 5 秒撤销。</p>
+ <h3>v1.2.3 · 空菜谱与界面优化</h3><p>新安装默认不提供示例菜品，移除示例清理按钮，保留套餐、折叠和热量设置。</p><h3>v1.2.2 · 完成餐次保护</h3><p>完成后自动折叠，点餐次标题展开。可在「三餐搭配」关闭自动折叠。重新编辑和批量替换前会提示确认，菜单操作支持 5 秒撤销。</p>
  <h3>v1.2.1 · 套餐与进度</h3><p>新增随机套餐、三餐打卡进度和操作说明，修复多道菜显示不全。</p>
  <h3>v1.2.0 · 一餐多菜</h3><p>支持自定义搭配、独立抽卡、原图保存和在线更新。</p></details>
  <button class="row" onclick="Device.link(0)"><img class="avatar" src="avatar.png"><span>Chance Sun<br>@zdzzsc</span></button>

@@ -117,7 +117,7 @@ function settings(){
  <section><h3>菜品分类</h3><div class="wrap">${db.categories.map((c,i)=>chip(esc(c),'categoryBox('+i+')')).join('')}${chip('＋ 分类','categoryBox()')}</div></section>${controls()}${storagePanel()}<section><h3>智能防重复</h3><p>尽量避开当天其他餐和近期菜单。菜品不足时，从最早的一天开始放宽。</p><div class="wrap">${[0,3,5,7].map(n=>chip(n?n+' 天':'仅当天','db.days='+n+';save();settings()',db.days===n)).join('')}</div></section>
  <section><h3>备份与恢复</h3><p>${db.dishes.length} 道菜 · ${Object.keys(db.history).length} 天记录</p><p>ZIP 包含照片、菜谱、日历与设置。请妥善保存，卸载前先备份。</p>
  <button class="primary" onclick="Device.backup(false)">导出 ZIP 备份</button><button style="width:100%" onclick="Device.backup(true)">从 ZIP 恢复</button></section>
- <section><button class="danger" onclick="clearSample()">清除未修改的示例菜品</button></section>${about()}`
+ ${about()}`
 }
 function clearSample(){ask('移除未修改的示例菜品？',()=>{
  const samples=upgrade(fresh()).dishes

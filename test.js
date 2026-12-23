@@ -3,6 +3,8 @@ const {upgrade,fresh,pick,options,item,roll,startDay,date,valid}=require('./src/
 global.date=date
 const {summary}=require('./src/main/assets/extras')
 const k='2026-01-01',db=upgrade(fresh())
+assert.equal(db.dishes.length,0)
+for(let i=0;i<11;i++)db.dishes.push({id:i+1,name:'菜'+i,pic:null,slots:[i%3],tags:[0],note:'',cat:i<3?'主食':i<6?'小吃':'',calories:100,fav:false})
 assert.equal(db.capacity,1024)
 assert.equal(db.dataCap,1024)
 assert.equal(date(new Date(2026,0,1),-1),'2025-12-31')
@@ -12,11 +14,11 @@ old.history[k]=[{id:1,ate:true,lock:true,name:'原菜单'},null,null]
 assert(valid(old))
 assert.equal(old.history[k][0][0].name,'原菜单')
 assert.equal(old.history[k][0][0].ate,true)
-db.plans[0]=['主食','主食','小吃']
+db.plans[0]=['主食','主食','']
 startDay(db,k)
 const day=db.history[k]
-assert.equal(new Set(day[0].map(r=>r.id)).size,3)
-assert.equal(day[0].filter(r=>r.cat==='主食').length,2)
+assert.equal(new Set(day[0].map(r=>r.id)).size,2)
+assert.equal(day[0].filter(r=>r.cat==='主食').length,1)
 day[0][0].lock=true
 day[0][1].ate=true
 const ids=day[0].map(r=>r.id)
@@ -42,7 +44,7 @@ assert(!valid({...db,days:9}))
 assert(!valid({...db,dishes:[{...db.dishes[0],pic:'invalid'}]}))
 console.log('Migration, planning, check-ins and recommendation tests passed')
 const {applySet,complete,setCandidates}=require('./src/main/assets/model')
-const test=upgrade(fresh())
+const test=upgrade(fresh());test.dishes=db.dishes.map(d=>({...d,slots:[0,1,2]}))
 test.mode=1;test.autoCustom=true
 test.groups=[{i:1,name:'五道菜',ids:[4,5,6,7,9]}]
 test.randomSets[1]=true

@@ -4,9 +4,7 @@ function date(d=new Date(),offset=0){
  return [t.getFullYear(),String(t.getMonth()+1).padStart(2,'0'),String(t.getDate()).padStart(2,'0')].join('-')
 }
 function fresh(){
- return {version:1,days:3,history:{},dishes:'鸡蛋三明治 蓝莓酸奶 葱花蛋饼 番茄牛腩饭 照烧鸡腿饭 麻婆豆腐 清炒虾仁 南瓜浓汤 番茄炒蛋'.split(' ').map((name,i)=>({
- id:i+1,name,pic:i,slots:[[0],[0],[0],[1],[1,2],[1,2],[1,2],[0,2],[1,2]][i],
- tags:[[2],[0,2,5],[2,4],[4],[3],[1,4],[0],[0,5],[2,4]][i],note:'',calories:0,fav:false}))}
+ return {version:1,days:3,history:{},dishes:[]}
 }
 
 const defaults=['主食','荤菜','素菜','汤类','饮品','水果','小吃','套餐']

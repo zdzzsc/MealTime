@@ -355,11 +355,12 @@ function storagePanel(){
  const mb=window.Device?Device.size(i)/1048576:0
  return `<label>${i?'菜谱与日历':'原始图片'} · ${mb.toFixed(2)} MB</label>
  <progress value="${mb}" max="${db[k]||Math.max(1,mb)}"></progress>
- <div class="row"><input type="number" id="${k}" value="${db[k]}">MB<button style="flex:none" onclick="setCapacity('${k}')">保存</button></div>`
+   <div class="row"><button onclick="editCapacity('${k}')">修改容量</button></div><div id="edit-${k}" hidden><input type="number" id="${k}" value="${db[k]}">MB<button style="flex:none" onclick="setCapacity('${k}')">保存</button><button onclick="document.getElementById('edit-${k}').hidden=true">取消</button></div>`
  }).join('')}<p>各默认 1024 MB，0 为不限额。照片原样保存，受手机剩余空间限制。</p>
  <button onclick="Device.clean()">清理临时缓存</button></section>`
 }
-function setCapacity(k){
+ function editCapacity(k){document.getElementById('edit-'+k).hidden=false;document.getElementById(k).focus()}
+ function setCapacity(k){
  const n=Number($('#'+k).value)
  if(!$('#'+k).value||!Number.isInteger(n)||n<0||n>65536)return info('请输入 0 到 65536 的整数')
  db[k]=n;if(save())info('容量已更新');settings()

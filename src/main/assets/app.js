@@ -148,27 +148,33 @@ function restore(raw){
  })
  }catch(e){if(window.Device)Device.discard();info('备份内容无效，未修改本机数据')}
 }
-function wheel(i){
+function wheel(i,avoid=false){
  clearTimeout(spinTimer)
- let pool=options(db,key,i,tag,onlyFav)
+ let pool=avoid?options(db,key,i,tag,onlyFav):db.dishes.filter(d=>d.slots.includes(i)&&(!onlyFav||d.fav)&&(tag<0||d.tags.includes(tag)))
  for(let n=pool.length-1;n>0;n--){let j=Math.floor(Math.random()*(n+1));[pool[n],pool[j]]=[pool[j],pool[n]]}
  const all=pool;pool=all.slice(0,10)
- box(`<div class="row"><h2>今天吃什么</h2><button onclick="closeBox()">✕</button></div><div class="wrap">${meals.map((s,j)=>chip(s,'wheel('+j+')',i===j)).join('')}</div>
- <p>偏好 · ${esc(db.labels[tag]||'不限')+(onlyFav?' · 只看收藏':'')}　${all.length} 道候选 · 收藏 ×${db.weight}</p>
+ if(pool.length>1&&pool.length<5)pool=Array.from({length:pool.length*Math.ceil(6/pool.length)},(_,i)=>all[i%all.length])
+ box(`<div class="row"><h2>今天吃什么</h2><button onclick="closeBox()">✕</button></div><div class="wrap">${meals.map((s,j)=>chip(s,'wheel('+j+','+avoid+')',i===j)).join('')}</div>
+ <p>偏好 · ${esc(db.labels[tag]||'不限')+(onlyFav?' · 只看收藏':'')}　${all.length} 道候选 · 收藏 ×${db.weight}</p><div class="row">${chip("全部候选","wheel("+i+")",!avoid)}${chip("智能防重复","wheel("+i+",true)",avoid)}</div>
  ${pool.length?'<div class="pointer">▼</div><canvas width="640" height="640"></canvas><h3 class="center" id="result"></h3><button class="primary" id="spin">开始抽奖</button>':'<p>暂无匹配菜品，试试其他餐次或偏好。</p>'}`)
  if(!pool.length)return
+ if(all.length===1){$("#result").textContent="只有一道匹配 · "+all[0].name}
  const canvas=$('canvas'),ctx=canvas.getContext('2d'),step=2*Math.PI/pool.length
  ctx.translate(320,320);ctx.rotate(-Math.PI/2-step/2)
  function draw(){ctx.save();pool.forEach((d,j)=>{
  ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,315,0,step);ctx.fillStyle=['#e6efc8','#ffdb99','#f9eddb','#bcd9b7'][j%4];ctx.fill()
  ctx.save();ctx.rotate(step/2);ctx.fillStyle='#344528';ctx.font='bold 30px sans-serif';ctx.textAlign='center';ctx.fillText(d.name.slice(0,7),182,10,225);ctx.restore();ctx.rotate(step)
  })
- ctx.restore()}
+ ctx.restore()
+ ctx.save();ctx.beginPath();ctx.arc(0,0,310,0,Math.PI*2);ctx.lineWidth=9;ctx.strokeStyle='#567641';ctx.stroke()
+ ctx.beginPath();ctx.arc(0,0,58,0,Math.PI*2);ctx.fillStyle='#fffaf0';ctx.fill();ctx.stroke()
+ ctx.rotate(Math.PI/2+step/2);ctx.textAlign='center';ctx.fillStyle='#486739';ctx.font='bold 36px sans-serif';ctx.fillText(meals[i],0,12);ctx.restore()}
  draw();let angle=0
  $('#spin').onclick=()=>{
  const d=pick(all,db.weight)
  if(!pool.includes(d)){pool[Math.floor(Math.random()*pool.length)]=d;draw()}
- const j=pool.indexOf(d)
+ const hits=pool.map((v,j)=>v===d?j:-1).filter(j=>j>=0)
+ const j=hits[Math.floor(Math.random()*hits.length)]
  angle=Math.ceil(angle/360)*360+1800-360*j/pool.length
  canvas.style.transform='rotate('+angle+'deg)'
  $('#spin').disabled=true;$('#result').textContent=''

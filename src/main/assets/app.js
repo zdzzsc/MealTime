@@ -59,12 +59,14 @@ function catalog(){
 function favorite(id){let d=dish(id);d.fav=!d.fav;save();page===0?home():catalog()}
 function edit(id,i=filter){
  originPage=page;draft=id?JSON.parse(JSON.stringify(dish(id))):{id:Date.now(),name:'',cat:'',pic:null,slots:i>=0&&i<3?[i]:[],tags:[],note:'',fav:false}
+ Object.assign(draft,serving(draft))
  go(4)
 }
 function editor(){
  main.innerHTML=`<header><button onclick="go(originPage)">← 返回</button><h2>${dish(draft.id)?'编辑':'添加'}菜品</h2><button class="danger" onclick="removeDish()">${dish(draft.id)?'删除':''}</button></header>
  <div class="photo" style="height:210px;border-radius:18px" onclick="pendingPhoto=draft.id;window.Device?Device.selectOriginal():$('#file').click()">${photo(draft)}<span class="badge">📷 选择图片</span></div><input hidden id="file" type="file" accept="image/*" onchange="picture(this.files[0])">
  ${typeof draft.pic==="string"?chip("查看原图","viewPhoto()"):""} ${dish(draft.id)?detail(draft.id):""}<label>菜品名称</label><input maxlength="36" value="${esc(draft.name)}" oninput="draft.name=this.value" placeholder="例如 番茄炒蛋">
+ ${foodFields(draft)}
  <label>适用餐次（可多选）</label><div class="wrap">${meals.map((s,i)=>chip(s,"mark('slots',"+i+",this)",draft.slots.includes(i))).join('')}</div>
  <label>菜品分类</label><div class="wrap">${["",...db.categories].map((c,i)=>chip(esc(c||"未分类"),"draft.cat=['',...db.categories]["+i+"];editor()",draft.cat===c)).join("")}${chip("＋ 分类","categoryBox()")}</div><label>偏好标签</label><div class="wrap">${db.labels.map((s,i)=>chip(esc(s),"mark('tags',"+i+",this)",draft.tags.includes(i))).join('')}${chip('＋ 标签','labelBox()')}</div>
  <label>备注</label><textarea maxlength="2000" oninput="draft.note=this.value">${esc(draft.note)}</textarea><button class="primary" id="submit" onclick="submitDish()">保存菜品</button>`
@@ -86,13 +88,14 @@ function updateMenu(){
    if(r.ate||done(m))return true
    const d=dish(r.id)
    if(!d?.slots.includes(i))return false
-   r.name=d.name;r.cat=d.cat;return true
+   r.food=serving(d);r.name=d.name;r.cat=d.cat;return true
   })
   if(!today()[i].length)roll(db,key,i,pref(i))
  })
  if(save()){filter=-1;go(page===4?originPage:1)}
 }
 function submitDish(){
+ if(!validServing(draft))return info('请检查热量和份量，份量须大于 0，数值上限为 10000')
  draft.name=draft.name.trim()
  if(!draft.name||!draft.slots.length)return info('请填写菜名并选择餐次')
  if(db.dishes.some(d=>d.name===draft.name&&d.id!==draft.id))return info('已有同名菜品')
@@ -114,6 +117,7 @@ function calendar(){
 function month(n){let d=new Date(selected+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+n);selected=date(d);calendar()}
 function settings(){
  main.innerHTML=`<header><h1>我的食光</h1><div class="toast">• ◡ •</div></header>
+ ${authorCard()}${goalPanel()}
  <section><h3>三餐搭配</h3><label class="row">完成餐次自动折叠<input type="checkbox" ${db.autoFold?"checked":""} onchange="changeAutoFold(this.checked)"></label><button onclick="groups(0)">管理套餐 ›</button><button onclick="planBox(0)">配置每日搭配 ›</button><label class="row">全部换一换前确认<input type="checkbox" ${db.rerollConfirm?'checked':''} onchange="db.rerollConfirm=this.checked;if(!save())settings()"></label></section>
  <section><h3>菜品分类</h3><div class="wrap">${db.categories.map((c,i)=>chip(esc(c),'categoryBox('+i+')')).join('')}${chip('＋ 分类','categoryBox()')}</div></section>${controls()}${storagePanel()}<section><h3>智能防重复</h3><p>尽量避开当天其他餐和近期菜单。菜品不足时，从最早的一天开始放宽。</p><div class="wrap">${[0,3,5,7].map(n=>chip(n?n+' 天':'仅当天','db.days='+n+';save();settings()',db.days===n)).join('')}</div></section>
  <section><h3>备份与恢复</h3><p>${db.dishes.length} 道菜 · ${Object.keys(db.history).length} 天记录</p><p>ZIP 包含照片、菜谱、日历与设置。请妥善保存，卸载前先备份。</p>

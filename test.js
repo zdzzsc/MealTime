@@ -79,3 +79,80 @@ test.folds=[true,null,false]
 test.foldDate=k
 assert(valid(JSON.parse(JSON.stringify(test))))
 console.log('Completed meal protection and fold state passed')
+{
+const {energy,energyStats,saveGoal,statusOf,setEaten,selectDish,recommend}=require('./src/main/assets/model')
+const oldData=JSON.parse(JSON.stringify(test))
+delete oldData.energyVersion
+delete oldData.dishes[0].calories
+oldData.dishes[1].calories=0
+assert(valid(oldData))
+assert.equal(oldData.dishes[0].calories,null)
+assert.equal(oldData.dishes[1].calories,null)
+assert.equal(energy({grams:true,amount:150,calories:116}),174)
+assert.equal(energy({grams:false,amount:1.5,calories:70}),105)
+assert.equal(statusOf(1801,1800,0),'超出目标')
+assert.equal(statusOf(1620,1800,10),'达标')
+assert.equal(statusOf(1980,1800,10),'达标')
+const diet=upgrade(fresh())
+diet.calorieTarget=1800;diet.calorieTolerance=0
+diet.dishes=[200,520,540,null,0].map((calories,i)=>({...test.dishes[i],id:i+1,calories,grams:false,amount:1,cat:''}))
+diet.plans[1]=['','']
+startDay(diet,k)
+const day=diet.history[k]
+assert.deepEqual(day[1].map(r=>r.id).sort(),[1,2])
+assert.equal(day[0][0].id,3)
+assert.equal(selectDish(diet,1,diet.dishes,[item(diet.dishes[0])]).id,2)
+day[1][0].lock=true
+const kept=day[1][0]
+recommend(diet,k,1)
+assert(day[1].includes(kept))
+for(const r of day.flat())setEaten(r,true,diet.dishes[r.id-1])
+diet.dishes[0].calories=900
+diet.calorieTarget=1000
+startDay(diet,'2026-01-02')
+let report=energyStats(diet,'2026-01-02',7)
+assert.equal(report.hits,1)
+assert.equal(report.average,1800)
+assert.deepEqual(report.slots,[540,720,540])
+assert.equal(report.rank[0].total,1080)
+delete kept.food
+report=energyStats(diet,k,7)
+assert.equal(report.missing,1)
+assert.equal(report.full,0)
+assert.equal(report.eligible,0)
+assert.equal(report.average,null)
+kept.food={calories:0,amount:1,grams:false}
+assert.equal(energyStats(diet,k,7).missing,0)
+assert(valid(JSON.parse(JSON.stringify(diet))))
+assert(!valid({...diet,ratios:[0,30,30]}))
+assert.equal(diet.goals[k].target,1800)
+console.log('Energy migration, meal targets, portions and historical statistics passed')
+}
+
+{
+ const {recommend,energyStats}=require('./src/main/assets/model')
+ const menu=upgrade(fresh())
+ menu.calorieTarget=1800
+ menu.dishes=[540,550,null].map((calories,n)=>({...test.dishes[n],calories,amount:1,grams:false}))
+ startDay(menu,k)
+ const previous=menu.history[k][0][0]
+ recommend(menu,k,0)
+ assert.notEqual(menu.history[k][0][0].id,previous.id)
+ assert.notEqual(menu.history[k][0][0].food.calories,null)
+ menu.calorieTolerance=0
+ recommend(menu,k,0)
+ assert.equal(menu.history[k][0][0].food.calories,540)
+ menu.plans[0]=['','','']
+ recommend(menu,k,0)
+ assert.equal(menu.history[k][0].length,3)
+ menu.history[k][0].forEach(r=>r.ate=true)
+ assert.equal(energyStats(menu,k,7).missing,1)
+ menu.history[k][0][2].ate=false
+ menu.history[k][0].forEach(r=>r.done=true)
+ assert(complete(menu.history[k][0]))
+ const g={i:1,name:'套餐',ids:[menu.dishes[2].id]}
+ menu.groups=[g];menu.randomSets[1]=true
+ recommend(menu,k,1)
+ assert.equal(menu.history[k][1][0].food.calories,550)
+ console.log('Target tolerance, fallback and set selection passed')
+}

@@ -62,4 +62,13 @@ dialog{width:min(90vw,380px);border:none;border-radius:20px;background:#fffaf1;c
 .changes{overflow-y:auto;overscroll-behavior-y:contain;border-block:1px solid #ece4d5}
 .changes.pending::after{content:"";display:block;height:36px}
 .changes>div{padding:10px 0}.changes>div+div{border-top:1px solid #ece4d5}.changes h3{font-size:15px}.changes p{font-size:14px}
-@media(prefers-reduced-motion:reduce){.mealBody{transition:none}}.authorCard{margin-bottom:15px}
+@media(prefers-reduced-motion:reduce){.mealBody{transition:none}}.authorCard{margin-bottom:15px}.foodFields,.mealEnergy,.energyMetrics{padding:12px;background:#f4f5e9;border-radius:14px;margin:8px 0;color:#416133}
+.foodFields label,.ratio{font-size:14px;min-width:0}
+.portion{font-size:13px;padding:7px 0;text-align:left}
+#tol{width:54%;padding:0}
+.energyPlot{width:100%;height:auto;stroke:#547949}
+.energyRing{width:32%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
+.energyRing:before{content:'';width:68%;height:68%;background:#fffefa;border-radius:50%}
+.energyDays{max-height:260px;overflow:auto}.energyDays p,.energyMetrics{overflow-wrap:anywhere}.energyDays b{flex:none}
+.energyDays .row{border-bottom:1px solid #efe9da}
+.energyMetrics b{font-size:17px}

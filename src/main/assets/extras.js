@@ -19,7 +19,7 @@ function setLabel(i){
 function deleteLabel(i){
  ask('将从所有菜品移除此标签，确认删除？',()=>{
  db.labels.splice(i,1)
- for(let d of db.dishes)d.tags=d.tags.filter(x=>x!==i).map(x=>x>i?x-1:x)
+ for(let d of db.dishes.concat(db.trash))d.tags=d.tags.filter(x=>x!==i).map(x=>x>i?x-1:x)
  tag=-1;preferences.fill(-1);save();settings()
  })
 }
@@ -61,7 +61,7 @@ function statistics(){
  const s=summary(db,key,period)
  const metrics=[[s.completed,'已完成餐数'],[s.mealCount-s.completed,'进行中餐数'],[s.total,'已吃菜品次数'],[s.mealCount?(s.total/s.mealCount).toFixed(1):0,'平均每餐道数'],[s.recommended?Math.round(s.matched*100/s.recommended)+'%':'—','推荐食用率'],[s.active.length,'打卡天数'],[s.rank.length,'吃过的菜'],[s.full,'三餐完成天数'],[s.longest,'最长连续天数'],[s.scheduled?Math.round(s.total*100/s.scheduled)+'%':'—','菜单打卡率']]
  main.innerHTML=`<header><h1>饮食统计</h1></header><div class="wrap">${[7,30,90,0].map(n=>chip(n?'近 '+n+' 天':'全部','period='+n+';statistics()',period===n)).join('')}</div>
- ${nutritionPanel()}
+ ${reportTools()}${nutritionPanel()}
  <section><div class="metrics">${metrics.map(([v,t])=>`<div><h2>${v}</h2><small>${t}</small></div>`).join('')}</div><p class="muted">打卡率按保留的 ${s.scheduled} 道菜计算。推荐食用率仅统计其中 ${s.recommended} 道随机推荐。</p></section>
  <section><h3>三餐分布</h3>${bars(meals,s.slots)}</section>
  <section><h3>分类占比</h3>${bars([...s.categories].map(([c,n])=>esc(c)+" "+Math.round(100*n/s.total)+"%"),[...s.categories.values()])}</section><section><h3>常吃榜</h3>${s.rank.map((r,j)=>`<div class="row"><button onclick="edit(${r.id})" ${dish(r.id)?'':'disabled'}>${j+1}　${esc(dish(r.id)?.name||r.name)}</button><b>${r.n} 次</b></div>`).join('')||'<p>打卡后即可查看常吃的菜</p>'}</section>

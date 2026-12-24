@@ -1,5 +1,5 @@
 let undo=null,preferences=[-1,-1,-1],pendingPhoto='',drawTimer
-const pref=i=>({tag:preferences[i]>=0?preferences[i]:tag,fav:onlyFav})
+const pref=i=>({tag:preferences[i]>=0?preferences[i]:tag,fav:onlyFav,source:i<0?db.sourceMode:(db.mealSource[i]||0),maxDistance:i<0?0:(db.mealDistance[i]||0),origin:currentFix()?.lon!=null?currentFix():null})
 const count=m=>m.filter(r=>r.ate).length
 
 const disabled=b=>b?'disabled':''
@@ -7,15 +7,17 @@ const chips=(items,fn,active)=>items.map((s,i)=>chip(esc(s),fn+'('+i+')',active=
 function home(){
  main.innerHTML=`<header><div><h1>今日食光 ❧</h1><p><span id="clock"></span></p></div><div class="toast">• ◡ •</div></header>
  <div class="row tools">${chip(onlyFav?'♥ 只看收藏':'临时偏好','prefs()',tag>=0||onlyFav||preferences.some(t=>t>=0))}${chip('搭配方案','planBox(0)')}${chip('⚄ 抽一张','drawBox()',true)}</div>
+ ${shopping(today(),key)}${usedShortage(today())}
  ${today().every(done)?`<section class="dayDone"><h2>今天三餐已完成</h2><p>3 餐 · 实际吃了 ${today().reduce((sum,m)=>sum+count(m),0)} 道菜</p><progress max="3" value="3"></progress></section>`:''}
  ${today().map(mealPanel).join('')}
  ${today().every(done)?'':'<button class="primary" onclick="reroll(-1)">全部换一换</button>'}`
 }
 function plate(r,i,j){
- const d=dish(r.id),frozen=r.ate||r.lock||done(today()[i])
+ const d=dish(r.id),v=r.placeId&&db.places.find(x=>x.id===r.placeId),frozen=r.ate||r.lock||done(today()[i])
  return `<article><div class="photo" onclick="${d?'edit('+r.id+')':''}">${photo(d,today()[i].length===1?'wide':'small')}
  ${d?`<button class="heart" onclick="event.stopPropagation();favorite(${r.id})">${d.fav?'♥':'♡'}</button>`:''}</div>
  <div class="row"><b>${esc(r.name)}</b><button class="${r.ate?'active':''}" onclick="checkItem(${i},${j},false)">${r.ate?'✓ 已吃':'打卡'}</button></div>
+ ${v?`<button class="portion" onclick="openMap(${v.id})">堂食 · ${esc(v.name)}${v.point?' · '+distanceLabel(v):''} ↗</button>`:placeBadge(d)}${d?.homemade?chip("看菜谱","showRecipe("+d.id+")"):""}
  ${portionButton(r,i,j,false)}
  <div class="row mini"><button onclick="lockItem(${i},${j})">${r.lock?'解锁':'锁定'}</button>
  <button ${disabled(frozen)} onclick="randomOne(${i},${j})">换菜</button>
@@ -90,12 +92,15 @@ function clearUndo(){
  clearInterval(undoTimer);undo=null
  $('#undoBar')?.remove()
 }
-function changeDay(day,fn,message){
+function changeDay(day,fn,message,swap=false){
  const before=JSON.stringify(db.history[day]),was=db.history[day].map(done),folds=today().map((_,i)=>folded(i))
+ const stockBefore=JSON.stringify(db.stock),skipsBefore=JSON.stringify(db.skips||null)
  fn()
+ const missing=day===key?applyStock(db,day,JSON.parse(before)):[]
  closeBox()
  if(before===JSON.stringify(db.history[day]))return info('没有可更换的菜品')
  clearUndo()
+ if(swap)trackSwaps(db,day,JSON.parse(before))
  if(day===key)today().forEach((m,i)=>{
   if(done(m)!==was[i])setFold(i,done(m)&&db.autoFold)
  })
@@ -109,7 +114,8 @@ function changeDay(day,fn,message){
    }
   })
  }
- undo={day,before,folds,until:Date.now()+5000}
+ if(missing.length)info(missing.join("、"))
+ undo={day,before,folds,stockBefore,skipsBefore,until:Date.now()+5000}
  const bar=document.createElement('div');bar.id='undoBar'
  bar.innerHTML=`<span>${esc(message)}</span><button onclick="undoMenu()">撤销 <b>5</b>s</button>`
  document.body.append(bar)
@@ -123,6 +129,8 @@ function removeItem(i,j){mutate(()=>today()[i].splice(j,1),'已移除 '+today()[
 function undoMenu(){
  if(!undo||Date.now()>=undo.until)return clearUndo()
  const {day,before,folds}=undo
+ db.skips=JSON.parse(undo.skipsBefore)
+ db.stock=JSON.parse(undo.stockBefore)
  db.history[day]=JSON.parse(before)
  if(day===key)folds.forEach((v,i)=>setFold(i,v))
  clearUndo();save();render()
@@ -141,19 +149,19 @@ function reroll(which,confirmed=false){
   reroll(-1,true)
  },'以后不再显示')
  let missed=0
- mutate(()=>today().forEach((m,i)=>{
+ changeDay(key,()=>today().forEach((m,i)=>{
   if(done(m)||(which!==-1&&which!==i))return
   const plan=db.plans[i].slice()
   while(plan.length<m.length)plan.push('')
   const gaps=recommend(db,key,i,pref(i),plan);missed+=gaps;if(gaps&&today()[i].length<m.length)today()[i]=m
- }))
+ }),"菜单已更新",true)
  if(missed)info('有 '+missed+' 个位置缺少匹配菜品，已尽量保留原菜')
 }
 function randomOne(i,j=-1){
  const m=today()[i],cat=m[j]?.slot||''
  const d=selectDish(db,i,options(db,key,i,{...pref(i),cat,avoid:!db.calorieTarget}),m.filter((_,n)=>n!==j))
  if(!d)return info('没有其他匹配菜品，试试更改偏好或手动添加')
- mutate(()=>m.splice(j<0?m.length:j,1,item(d,true,cat)))
+ changeDay(key,()=>m.splice(j<0?m.length:j,1,item(d,true,cat)),'菜单已更新',j>=0)
 }
 function choose(i,j=-1){
  let chosen=new Set()
@@ -239,7 +247,7 @@ function useGroup(n,auto=false,confirmed=false){
 }
 function prefs(i=-1){
  box(`<h2>临时偏好</h2><div class="wrap">${['全局',...meals].map((s,n)=>chip(s,'prefs('+(n-1)+')',i===n-1)).join('')}</div>
- <p>餐次优先，凌晨清空。影响随机换菜和抽卡。</p><button onclick="go(3)">设置每日热量目标 ›</button><div class="wrap">${[i<0?'不限':'跟随全局',...db.labels].map((s,n)=>chip(esc(s),'setPref('+i+','+(n-1)+')',(i<0?tag:preferences[i])===n-1)).join('')}</div>
+ <p>餐次优先，凌晨清空。影响随机换菜和抽卡。</p><label>用餐方式</label><div class="wrap">${['不限','自制','堂食'].map((x,n)=>chip(x,'db.mealSource['+(i<0?0:i)+']='+n+';save();prefs('+i+')',(i<0?db.sourceMode:db.mealSource[i])===n)).join('')}</div><label>堂食距离上限（米，0 为不限）</label><input type="number" min="0" value="${db.mealDistance[i<0?0:i]||0}" onchange="db.mealDistance[i<0?0:i]=Math.max(0,+this.value||0);save()"><button onclick="go(3)">设置每日热量目标 ›</button><div class="wrap">${[i<0?'不限':'跟随全局',...db.labels].map((s,n)=>chip(esc(s),'setPref('+i+','+(n-1)+')',(i<0?tag:preferences[i])===n-1)).join('')}</div>
  ${chip('♥ 只看收藏','onlyFav=!onlyFav;prefs('+i+')',onlyFav)} ${chip('完成','go(0)',true)}`)
 }
 function setPref(i,n){if(i<0)tag=n;else preferences[i]=n;prefs(i)}
@@ -341,6 +349,7 @@ function originalReady(name){
  if(page===4&&pendingPhoto===draft.id){newPicture(name)}else Device.cancelPhoto()
 }
 const releases=[
+ ['v1.5.0 · 菜单、冰箱与堂食','支持未来菜单、冰箱与自制菜谱、堂食店铺、智能推荐、照片墙、周月报及统计导出，新增批量管理和回收站。'],
  ['v1.4.0 · 图片裁剪与长按优化','支持统一裁剪、三种卡片独立构图、旋转和镜像，保留完整原图。非输入区域长按不再弹出复制菜单。'],
  ['v1.3.0 · 热量与饮食统计','支持按份或按克记录热量、调整食用量、设置三餐热量目标和补录历史。统计新增趋势、三餐占比和热量排行。'],
  ['v1.2.5 · 首页与设置','轻点餐次卡片顶部即可折叠或展开。用「添加」指定菜品，全部换一换可关闭确认提示。'],
@@ -368,13 +377,13 @@ function authorCard(){
  </section>`
 }
 function about(){
- return `<section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.4.0</p>
+ return `<section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.5.0</p>
  ${window.Device?['自动检查更新','仅 Wi-Fi 下载'].map((s,i)=>`<label class="row">${s}<input type="checkbox" ${Device.setting(i)?'checked':''} onchange="Device.configure(${i},this.checked)"></label>`).join(''):''}
  <button class="primary" onclick="Device.check(true)">检查更新</button>
  <small>${window.Device&&Device.lastCheck()?'上次检查 '+new Date(Number(Device.lastCheck())).toLocaleString():'尚未检查'}</small>
  <div class="row changesTitle"><h3>更新内容</h3><small id="moreChanges">上滑查看更多</small></div>
  <div class="changes" tabindex="0" aria-label="更新内容" onscroll="loadChanges(this)">${changeRows(0)}</div>
- <p>饮食数据仅存于本机。更新检查仅访问 GitHub。</p><small>© 2026 Chance Sun</small></section>`
+ <p>饮食与店铺记录保存在本机。更新检查访问 GitHub。展开短链会访问高德分享网址，打开地图时会传递目的地。</p><small>© 2026 Chance Sun</small></section>`
 }
 function storagePanel(){
  return `<section><h3>存储空间</h3>${['capacity','dataCap'].map((k,i)=>{

@@ -15,10 +15,12 @@ import java.nio.charset.StandardCharsets;
 
 public class Main extends Activity {
     WebView web;
+    Places places;
     AtomicFile file;
     MealsDb database;
     Updates updates;
     String pending;
+    byte[] pendingExport;
     
     ValueCallback<Uri[]> photo;
     public void onCreate(Bundle b){
@@ -28,6 +30,8 @@ public class Main extends Activity {
         images.mkdirs();
         database=new MealsDb(this);
         updates=new Updates(this);
+        places=new Places(this);
+        if(b==null)places.receive(getIntent());
         web=new WebView(this);
         setContentView(web);
         getWindow().setStatusBarColor(0xff40572e);
@@ -36,6 +40,9 @@ public class Main extends Activity {
         web.getSettings().setDisplayZoomControls(false);
         web.getSettings().setAllowContentAccess(false);
         web.setWebViewClient(new WebViewClient(){
+            @Override public void onPageFinished(WebView v,String url){
+                if("file:///android_asset/index.html".equals(url))places.loaded();
+            }
             public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 Uri u=r.getUrl();
                 if("photos.local".equals(u.getHost())){
@@ -77,7 +84,9 @@ public class Main extends Activity {
     static final long META_LIMIT=Math.max(40L*1024*1024,Runtime.getRuntime().maxMemory()/12);
     static boolean photoName(String name){return name.matches("[0-9a-f]{64}[.]jpg");}
     Set<String> refs(String json)throws Exception{
-        JSONArray dishes=new JSONObject(json).getJSONArray("dishes");
+        JSONObject root=new JSONObject(json);
+        JSONArray dishes=root.getJSONArray("dishes"), trash=root.optJSONArray("trash");
+        if(trash!=null)for(int i=0;i<trash.length();i++)dishes.put(trash.getJSONObject(i));
         Set<String> names=new HashSet<>();
         for(int i=0;i<dishes.length();i++){
             String name=dishes.getJSONObject(i).optString("pic");
@@ -152,7 +161,21 @@ public class Main extends Activity {
             runOnUiThread(()->web.evaluateJavascript("restore("+JSONObject.quote(json)+")",null));
         }
     }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        places.receive(intent);
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(code,permissions,grants);
+        if(code==Places.LOCATION)places.start();
+    }
+    @Override protected void onStop(){places.background();super.onStop();}
+    @Override protected void onDestroy(){places.stop();super.onDestroy();}
     class Store {
+        @JavascriptInterface public void locate(int id){runOnUiThread(()->places.locate(id));}
+        @JavascriptInterface public void cancelLocation(){runOnUiThread(()->places.stop());}
+        @JavascriptInterface public void openMap(String dest){runOnUiThread(()->places.openMap(dest));}
+        @JavascriptInterface public void expandShare(int seq,String text){places.expand(seq,text);}
         @JavascriptInterface public boolean setting(int i){return updates.setting(i);}
         @JavascriptInterface public void configure(int i,boolean b){updates.configure(i,b);}
         @JavascriptInterface public void check(boolean manual){updates.check(manual);}
@@ -209,12 +232,21 @@ public class Main extends Activity {
                 }catch(Exception e){return false;}
             }
         }
+        @JavascriptInterface public void exportStats(String data,String type){
+            try{
+                boolean png="png".equals(type);
+                if(!png&&!"csv".equals(type))return;
+                byte[] bytes=png?android.util.Base64.decode(data.substring(data.indexOf(',')+1),android.util.Base64.DEFAULT):data.getBytes(StandardCharsets.UTF_8);
+                runOnUiThread(()->{pendingExport=bytes;pick(png?6:5);});
+            }catch(Exception e){tell("无法生成导出文件");}
+        }
         @JavascriptInterface public void backup(boolean restore){runOnUiThread(()->pick(restore?2:1));}
     }
     void pick(int code){
-        Intent i=new Intent(code==1?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+        Intent i=new Intent(code==1||code==5||code==6?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType(code>=3?"image/*":code==2?"*/*":"application/zip");
+        i.setType(code==5?"text/csv":code==6?"image/png":code>=3?"image/*":code==2?"*/*":"application/zip");
+        if(code==5||code==6)i.putExtra(Intent.EXTRA_TITLE,code==5?"饮食统计.csv":"饮食报告.png");
         if(code==1)i.putExtra(Intent.EXTRA_TITLE,"今日食光.zip");
         try{startActivityForResult(i,code);}catch(Exception e){
             if(code==3&&photo!=null){photo.onReceiveValue(null);photo=null;}
@@ -228,6 +260,19 @@ public class Main extends Activity {
         if(code==3){
             if(photo!=null)photo.onReceiveValue(uri==null?null:new Uri[]{uri});
             photo=null;return;
+        }
+        if(code==5||code==6){
+            byte[] dataBytes=pendingExport;
+            pendingExport=null;
+            if(uri==null)return;
+            if(dataBytes==null){tell("请重新导出");return;}
+            new Thread(()->{
+                try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                    out.write(dataBytes);
+                }catch(Exception e){tell("导出失败，请检查存储空间");return;}
+                tell("导出成功");
+            }).start();
+            return;
         }
         if(uri==null)return;
         new Thread(()->{

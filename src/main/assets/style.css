@@ -93,3 +93,20 @@ img{-webkit-user-drag:none}
 .cropTools{border-block:1px solid #e9e2d2;margin-bottom:6px}
 .cropDialog .primary{margin:0;padding:12px;font-size:15px}
 .cropDialog #followCrop{flex:none}
+
+.ingredient input{width:28%}.ingredient b,.set b,.shopping p,.reportGrid b{overflow-wrap:anywhere}
+.ingredient button,.set button{flex:none}
+.shopping{background:#fff0d3;padding:12px 16px}
+.shopping p{margin:3px 0}
+.cal .tileDay{display:block;width:88%;height:auto;aspect-ratio:1;margin:3px auto;border-radius:9px;font-size:13px}
+.cal .planned{display:block;font-size:10px;color:inherit}
+.reportGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#stockRows{max-height:48vh;overflow:auto}
+#stockExpiry{min-width:0}
+#batchCount{background:#506e37;color:white}
+.placeRow b,.placeRow p,.placeRow small{overflow-wrap:anywhere}
+.placeRow .row small,#fixButton{flex:none}
+#shopSystem{font:inherit;color:inherit;border:1px solid #d8cfba;background:#fffaf1;border-radius:12px;padding:8px;max-width:100%}
+#placeRows .wrap{gap:6px;margin:8px 0}
+#placeRows button{padding:8px 11px}
+#shareText{min-height:130px}

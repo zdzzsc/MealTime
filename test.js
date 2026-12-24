@@ -179,3 +179,87 @@ console.log('Energy migration, meal targets, portions and historical statistics 
  assert(!valid(copy))
  console.log('Crop geometry, rotation, inheritance and backup validation passed')
 }
+
+{
+ const {applyStock,shortages,smartWeight,trackSwaps}=require('./src/main/assets/kitchen')
+ const o=upgrade(fresh())
+ const d={...test.dishes[0],id:30,homemade:true,steps:'蒸熟',amount:2,grams:false,ingredients:[{id:5,amount:4}],priority:2}
+ o.dishes=[d]
+ o.stock=[{id:5,name:'蛋',unit:'个',amount:3,expiry:k}]
+ const row=item(d,true)
+ o.history[k]=[[row],[],[]]
+ const baseline=smartWeight(o,k,d)
+ assert.equal(shortages(o,[row],k)[0].missing,1)
+ const change=fn=>{
+  const before=JSON.parse(JSON.stringify(o.history[k]))
+  fn()
+  return applyStock(o,k,before)
+ }
+ assert.equal(change(()=>row.ate=true).length,1)
+ assert.equal(o.stock[0].amount,0)
+ change(()=>row.food.calories=100)
+ assert.equal(o.stock[0].amount,0)
+ change(()=>row.ate=false)
+ assert.equal(o.stock[0].amount,3)
+ change(()=>{row.ate=true;row.food.amount=1})
+ assert.equal(o.stock[0].amount,1)
+ change(()=>row.food.amount=.5)
+ assert.equal(o.stock[0].amount,2)
+ change(()=>row.ate=false)
+ assert.equal(o.stock[0].amount,3)
+ o.stock[0].amount=5
+ assert(smartWeight(o,k,d)>baseline)
+ const future='2026-01-02'
+ o.history[future]=[[item(d)],[],[]]
+ assert.equal(shortages(o,o.history[future].flat(),future)[0].missing,4)
+ startDay(o,future)
+ assert.equal(o.history[future][0][0].auto,false)
+ assert.equal(o.stock[0].amount,5)
+ const prior=smartWeight(o,k,d)
+ trackSwaps(o,k,[[],[item(d,true)],[]])
+ assert(smartWeight(o,k,d)<prior)
+ assert(valid(JSON.parse(JSON.stringify(o))))
+ o.trash.push(o.dishes.pop())
+ assert(valid(JSON.parse(JSON.stringify(o))))
+ o.stock[0].amount=-1
+ assert(!valid(o))
+ console.log('Stock accounting, shortages, weights, planned days and recycle bin passed')
+
+{
+ const {options,item,valid}=require('./src/main/assets/model')
+ const o=upgrade(fresh()), place={id:9,name:'店',address:'',note:'',link:'',point:{lon:116,lat:39,system:'gcj'}}
+ o.places=[place]
+ o.dishes=[{id:1,name:'面',note:'',cat:'',calories:500,amount:1,grams:false,fav:false,slots:[0],tags:[0],pic:null,homemade:true,venues:[{placeId:9,calories:600,price:20}]}]
+ assert.equal(options(o,'2026-01-01',0,{source:1}).length,1)
+ assert.equal(options(o,'2026-01-01',0,{source:2}).length,1)
+ const row=item(o.dishes[0],true);row.source='dining';row.placeId=9;row.paid=20;row.ate=true
+ o.history['2026-01-01']=[[row],[],[]]
+ assert(valid(o))
+ console.log('Dining source variants, place link and expense record passed')
+}
+}
+
+{
+ const {readPlaceShare,shareUrl,straightDistance,mapPoint,placePoint}=require('./src/main/assets/places')
+ const plain=readPlaceShare('【高德地图】老李面馆 地址：东街12号 https://surl.amap.com/abc')
+ assert.equal(plain.name,'老李面馆')
+ assert.equal(plain.address,'东街12号')
+ assert.equal(plain.point,null)
+ const linked=readPlaceShare('https://uri.amap.com/marker?position=116.403%2C39.909&name=%E9%9D%A2%E9%A6%86')
+ assert.equal(linked.name,'面馆')
+ assert.equal(linked.point.lon,116.403)
+ assert.equal(readPlaceShare('https://amap.com/place/abc').point,null)
+ assert.equal(readPlaceShare('https://amap.com/?lat=95&lon=120').point,null)
+ assert.equal(shareUrl('https://surl.amap.com.example.org/abc'),'')
+ assert.equal(shareUrl('https://amap.com@not-amap.example/abc'),'')
+ const gps=placePoint(116.397,39.908,'gps')
+ assert(straightDistance(gps,linked.point)<60)
+ assert(straightDistance(gps,mapPoint(gps))<1)
+ assert(Math.abs(straightDistance(placePoint(100,30),placePoint(100,31))-111195)<2)
+ const backup=upgrade(fresh())
+ backup.places.push({...linked,id:1,note:''})
+ assert(valid(JSON.parse(JSON.stringify(backup))))
+ backup.places[0].point.lon=181
+ assert(!valid(backup))
+ console.log('Place sharing, coordinate checks, distance and backup passed')
+}

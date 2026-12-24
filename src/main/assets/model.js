@@ -1,3 +1,5 @@
+const kitchen=typeof module!=='undefined'?require('./kitchen'):{smartPick,smartWeight,validKitchen}
+const placeTools=typeof module!=='undefined'?require('./places'):{validPlaces}
 const meals=['早餐','午餐','晚餐'], tags=['清淡','香辣','快手','外食','家常','甜口']
 function date(d=new Date(),offset=0){
  let t=new Date(d.getFullYear(),d.getMonth(),d.getDate()+offset,12)
@@ -9,6 +11,15 @@ function fresh(){
 
 const defaults=['主食','荤菜','素菜','汤类','饮品','水果','小吃','套餐']
 function upgrade(o){
+ o.places??=[]
+ o.sourceMode??=0
+ o.mealSource??=[0,0,0]
+ o.mealDistance??=[0,0,0]
+ o.locationPresets??=[]
+ o.stock??=[]
+ o.trash??=[]
+ o.smart??=true
+ o.freshBoost??=2
  o.labels??=tags.slice()
  o.weight??=2
  o.capacity??=1024
@@ -42,12 +53,13 @@ function pick(pool,weight,random=Math.random){
  let ticket=random()*pool.reduce((n,d)=>n+(d.fav?weight:1),0)
  return pool.find(d=>(ticket-=d.fav?weight:1)<0)
 }
-function item(d,auto=false,slot=''){
- return {food:serving(d),id:d.id,name:d.name,cat:d.cat||'',lock:false,ate:false,auto,slot}
+function item(d,auto=false,slot='',variant=null){
+ const v=variant||(d.venues||[]).find(x=>x.placeId===d.placeId)||null
+ return {food:serving(v||d),id:d.id,name:d.name,cat:d.cat||'',lock:false,ate:false,auto,slot,source:v?'dining':'homemade',placeId:v?.placeId||null,price:v?.price??null,listedCalories:v?.calories??null}
 }
-function options(db,key,i,{tag=-1,fav=false,cat='',avoid=true,exclude=[],skip=[],allowExisting=false}={}){
+function options(db,key,i,{tag=-1,fav=false,cat='',avoid=true,exclude=[],skip=[],allowExisting=false,source=0,maxDistance=0,origin=null}={}){
  const day=db.history[key]||[[],[],[]]
- let pool=db.dishes.filter(d=>(!fav||d.fav)&&(i<0||d.slots.includes(i))&&(tag<0||d.tags.includes(tag))&&(!cat||d.cat===cat)&&!exclude.includes(d.id)&&(allowExisting||!day[i]?.some(r=>r.id===d.id)))
+ let pool=db.dishes.filter(d=>(!fav||d.fav)&&(source!==0?((source===1&&d.homemade)||(source===2&&d.venues?.length)):true)&&(i<0||d.slots.includes(i))&&(tag<0||d.tags.includes(tag))&&(!cat||d.cat===cat)&&!(source===2&&maxDistance&&origin&&!(d.venues||[]).some(v=>{const p=db.places.find(x=>x.id===v.placeId);return p?.point&&straightDistance(origin,p.point)<=maxDistance}))&&!exclude.includes(d.id)&&(allowExisting||!day[i]?.some(r=>r.id===d.id)))
  function prefer(fn){const next=pool.filter(fn);if(next.length)pool=next}
  if(!avoid)return pool
  prefer(d=>!day.flat().some(r=>r.id===d.id))
@@ -72,7 +84,7 @@ function roll(db,key,i,pref={},plan=db.plans[i]){
  const skip=old.map(r=>r.id)
  let missed=0
  for(const cat of unused.sort((a,b)=>Number(!a)-Number(!b))){
-  const d=pick(options(db,key,i,{...pref,skip,cat}),db.weight)
+  const d=kitchen.smartPick(db,key,options(db,key,i,{...pref,skip,cat}))
   if(d)keep.push(item(d,true,cat))
   else{
    missed++
@@ -141,12 +153,14 @@ function valid(o){
  const cap=n=>id(n)&&n>=0&&n<=65536
  if(!o||![1,2].includes(o.version))return false
  upgrade(o)
- return validGoals(o)&&arr(o.labels,t=>str(t)&&t.trim()&&t.length<=40)&&cap(o.capacity)&&cap(o.dataCap)&&id(o.weight)&&o.weight>=1&&o.weight<=10&&id(o.calorieTarget)&&o.calorieTarget>=0&&o.calorieTarget<=10000&&id(o.calorieTolerance)&&o.calorieTolerance<=100&&
+ if(!Array.isArray(o.trash)||!Array.isArray(o.dishes)||!o.history)return false
+ if(o.trash.length&&!valid({...o,trash:[],dishes:o.dishes.concat(o.trash)}))return false
+ return placeTools.validPlaces(o)&&validGoals(o)&&arr(o.labels,t=>str(t)&&t.trim()&&t.length<=40)&&cap(o.capacity)&&cap(o.dataCap)&&id(o.weight)&&o.weight>=1&&o.weight<=10&&id(o.calorieTarget)&&o.calorieTarget>=0&&o.calorieTarget<=10000&&id(o.calorieTolerance)&&o.calorieTolerance<=100&&
  bool(o.rerollConfirm)&&bool(o.autoFold)&&arr(o.folds,x=>x===null||bool(x))&&arr(o.categories,str)&&arr(o.plans,a=>arr(a,str)&&a.length<=100)&&o.plans.length===3&&
  arr(o.randomSets,bool)&&o.randomSets.length===3&&arr(o.groups,g=>str(g.name)&&[0,1,2].includes(g.i)&&arr(g.ids,id))&&[0,3,5,7].includes(o.days)&&Array.isArray(o.dishes)&&
  new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&str(d.cat)&&validServing(d)&&(d.crop===undefined||checkCrop(d.crop))&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,o.labels.length)&&
  (d.pic===null||(id(d.pic)&&d.pic>=0&&d.pic<9)||(str(d.pic)&&(/^[a-f0-9]{64}[.]jpg$/.test(d.pic)||/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(d.pic)))))&&
- o.history&&Object.getPrototypeOf(o.history)===Object.prototype&&Object.entries(o.history).every(([k,a])=>/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(a)&&a.length===3&&a.every(m=>arr(m,r=>id(r.id)&&str(r.name)&&str(r.cat)&&bool(r.ate)&&bool(r.lock)&&(r.food===undefined||validServing(r.food)))))
+ o.history&&Object.getPrototypeOf(o.history)===Object.prototype&&Object.entries(o.history).every(([k,a])=>/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(a)&&a.length===3&&a.every(m=>arr(m,r=>id(r.id)&&str(r.name)&&str(r.cat)&&bool(r.ate)&&bool(r.lock)&&(r.food===undefined||validServing(r.food)))))&&kitchen.validKitchen(o)&&(typeof module!=='undefined'?require('./places').validPlaces(o):validPlaces(o))
 }
 if(typeof module!=='undefined')module.exports={serving,energy,energyStats,saveGoal,statusOf,setEaten,selectDish,complete,setCandidates,applySet,recommend,upgrade,pick,fresh,date,options,item,roll,startDay,valid}
 // Compare complete plates, including locked items and recorded portions.
@@ -168,10 +182,10 @@ function excess(o,i,total){
  const target=targetFor(o,i),delta=Math.abs(Math.round((total-target)*100))
  return delta<=Math.round(target*o.calorieTolerance)?0:delta
 }
-function selectDish(o,i,pool,rest){
- if(!o.calorieTarget||i<0)return pick(pool,o.weight)
+function selectDish(o,i,pool,rest,k=date()){
+ if(!o.calorieTarget||i<0)return kitchen.smartPick(o,k,pool)
  const base=intake(rest).total
- return pick(closestChoices(pool,d=>[Number(d.calories==null),excess(o,i,base+(energy(serving(d))??0))]),o.weight)
+ return kitchen.smartPick(o,k,closestChoices(pool,d=>[Number(d.calories==null),excess(o,i,base+(energy(serving(d))??0))]))
 }
 function chooseGroup(o,k,i,pref){
  let pool=setCandidates(o,k,i,pref)
@@ -189,7 +203,7 @@ function chooseGroup(o,k,i,pref){
    if(fresh.length)pool=fresh
   }
  }
- return pick(pool,o.weight)
+ return kitchen.smartPick(o,k,pool)
 }
 // Keep the search bounded for large recipe libraries.
 function fitPlan(o,k,i,pref,keep,slots,old){
@@ -204,7 +218,7 @@ function fitPlan(o,k,i,pref,keep,slots,old){
  let states=[{items:keep,total:base.total,unknown:base.missing,gaps:0,cost:0}]
  const width=slots.length>12?8:64
  slots.forEach((cat,index)=>{
-  if(!pools.has(cat))pools.set(cat,options(o,k,i,{...pref,cat,avoid:false}).map(d=>({d,n:energy(serving(d))})))
+  if(!pools.has(cat))pools.set(cat,options(o,k,i,{...pref,cat,avoid:false}).map(d=>({d,n:energy(serving(d)),weight:kitchen.smartWeight(o,k,d)})))
   const next=[],remaining=slots.length-index
   const compare=(a,b)=>a.gaps-b.gaps||a.unknown-b.unknown||
    (remaining===1?excess(o,i,a.total)-excess(o,i,b.total):(a.delta||0)-(b.delta||0))||a.cost-b.cost
@@ -217,8 +231,8 @@ function fitPlan(o,k,i,pref,keep,slots,old){
     continue
    }
    const share=(target-state.total)/remaining
-   for(const {d,n} of pool){
-    const cost=state.cost+Number(seen.has(d.id))*4+Number(recent.has(d.id))*2+Math.random()/(d.fav?o.weight:1)
+   for(const {d,n,weight} of pool){
+    const cost=state.cost+Number(seen.has(d.id))*4+Number(recent.has(d.id))*2+Math.random()/weight
     if(next.length>=2048){next.sort(compare);next.length=width}
     next.push({items:state.items.concat(item(d,true,cat)),total:state.total+(n??0),unknown:state.unknown+Number(n===null),gaps:state.gaps,cost,delta:Math.abs((n??0)-share)})
    }

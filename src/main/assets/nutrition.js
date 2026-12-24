@@ -27,14 +27,17 @@ function portionButton(r,i,j,cal){
 }
 function editPortion(i,j,cal){
  const day=cal?selected:key,r=db.history[day][i][j]
+ const linked=day===key&&(r.usage?.length||ingredientsOf(dish(r.id)).length)
  portionDraft=serving(r.food)
  box(`<h3>${esc(r.name)} · ${day}</h3><p>仅修改这次记录，菜谱保持不变。</p>
- ${foodFields(portionDraft,true)}
+ ${linked?'<p>配料按实际用量扣减。份和克无法自动换算，请沿用菜谱单位。</p>':day!==key?'<p>历史补录不改变当前库存。</p>':''}
+ ${foodFields(portionDraft,true)}${r.source==='dining'?`<label>本餐整单实付金额<input id="paid" type="number" min="0" step="0.01" value="${r.paid??r.price??''}"></label>`:''}
  <button class="primary" id="savePortion">${r.ate?'保存本次记录':'保存并打卡'}</button><button onclick="closeBox()">取消</button>`)
  $('#savePortion').onclick=()=>{
+  if(linked&&portionDraft.grams!==(r.usage?.[0]?.grams??dish(r.id)?.grams))return info('请沿用菜谱的份量单位')
   if(!validServing(portionDraft))return info('请检查热量和用量，数值上限为 10000')
   changeDay(day,()=>{
-   r.food=serving(portionDraft);r.ate=true
+   r.food=serving(portionDraft);r.ate=true;if(r.source==='dining')r.paid=$('#paid')?.valueAsNumber??r.paid
    if(!done(db.history[day][i]))db.history[day][i].forEach(x=>{x.editing=false;x.done=false})
   },'已保存本次食用量')
  }

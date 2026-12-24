@@ -156,3 +156,26 @@ console.log('Energy migration, meal targets, portions and historical statistics 
  assert.equal(menu.history[k][1][0].food.calories,550)
  console.log('Target tolerance, fallback and set selection passed')
 }
+
+{
+ const {geometry,initialCrop,frameFor,validCrop,rotateFrame}=require('./src/main/assets/crop')
+ const c={base:initialCrop(),wide:{...initialCrop(),z:2,x:.25}}
+ assert.equal(frameFor(c,'square'),c.base)
+ assert.equal(frameFor(c,'wide').z,2)
+ assert(validCrop(c))
+ assert(!validCrop({base:{...c.base,z:0}}))
+ for(const turn of [0,1,2,3])for(const x of [0,.5,1])for(const [w,h] of [[300,145],[106,106],[125,106]]){
+  const g=geometry(w,h,500,900,{...c.base,turn,x,y:x})
+  assert(g.left-g.W/2<.001&&g.top-g.H/2<.001)
+  assert(g.left+g.W/2>=w-.001&&g.top+g.H/2>=h-.001)
+ }
+ const f={...c.wide,flip:true}
+ for(let i=0;i<4;i++)rotateFrame(f)
+ assert.deepEqual(f,{...c.wide,flip:true})
+ const copy=JSON.parse(JSON.stringify(db))
+ copy.dishes[0].crop=c
+ assert(valid(copy))
+ copy.dishes[0].crop.wide.turn=99
+ assert(!valid(copy))
+ console.log('Crop geometry, rotation, inheritance and backup validation passed')
+}

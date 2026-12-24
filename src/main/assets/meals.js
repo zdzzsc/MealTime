@@ -13,7 +13,7 @@ function home(){
 }
 function plate(r,i,j){
  const d=dish(r.id),frozen=r.ate||r.lock||done(today()[i])
- return `<article><div class="photo" onclick="${d?'edit('+r.id+')':''}">${photo(d)}
+ return `<article><div class="photo" onclick="${d?'edit('+r.id+')':''}">${photo(d,today()[i].length===1?'wide':'small')}
  ${d?`<button class="heart" onclick="event.stopPropagation();favorite(${r.id})">${d.fav?'♥':'♡'}</button>`:''}</div>
  <div class="row"><b>${esc(r.name)}</b><button class="${r.ate?'active':''}" onclick="checkItem(${i},${j},false)">${r.ate?'✓ 已吃':'打卡'}</button></div>
  ${portionButton(r,i,j,false)}
@@ -290,7 +290,7 @@ function drawBox(i=-1,avoid=true){
   let n=0
   function step(){
    const d=n===16?winner:list[Math.floor(Math.random()*list.length)]
-   $('#drawcard').innerHTML=`<div class="photo">${photo(d)}</div><h3>${esc(d.name)}</h3>`
+   $('#drawcard').innerHTML=`<div class="photo">${photo(d,'wide')}</div><h3>${esc(d.name)}</h3>`
    if(n++<16){drawTimer=setTimeout(step,50+n*n);return}
    $('#draw').disabled=false;$('#draw').textContent='再抽一次'
    $('#take').innerHTML=d.id?d.slots.filter(s=>i<0||i===s).map(s=>chip('加入'+meals[s],'takeCard('+s+','+d.id+')')).join(''):chip('就选这个','closeBox()')
@@ -335,12 +335,13 @@ function calendarMeals(){
  }).join('')||'<p>这一天还没有记录</p>'
 }
 function viewPhoto(){
- box(`<div class="row"><b>原图 · 双指缩放</b><button onclick="closeBox()">关闭</button></div><div class="zoom">${photo(draft)}</div>`)
+ box(`<div class="row"><b>原图 · 双指缩放</b><button onclick="closeBox()">关闭</button></div><div class="zoom">${photo(draft,'original')}</div>`)
 }
 function originalReady(name){
- if(page===4&&pendingPhoto===draft.id){draft.pic=name;editor()}else Device.cancelPhoto()
+ if(page===4&&pendingPhoto===draft.id){newPicture(name)}else Device.cancelPhoto()
 }
 const releases=[
+ ['v1.4.0 · 图片裁剪与长按优化','支持统一裁剪、三种卡片独立构图、旋转和镜像，保留完整原图。非输入区域长按不再弹出复制菜单。'],
  ['v1.3.0 · 热量与饮食统计','支持按份或按克记录热量、调整食用量、设置三餐热量目标和补录历史。统计新增趋势、三餐占比和热量排行。'],
  ['v1.2.5 · 首页与设置','轻点餐次卡片顶部即可折叠或展开。用「添加」指定菜品，全部换一换可关闭确认提示。'],
  ['v1.2.4 · 首页时钟','应用打开时，首页时间持续刷新。'],
@@ -367,7 +368,7 @@ function authorCard(){
  </section>`
 }
 function about(){
- return `<section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.3.0</p>
+ return `<section><h2>关于今日食光</h2><p>好好吃饭，好好生活。 · v1.4.0</p>
  ${window.Device?['自动检查更新','仅 Wi-Fi 下载'].map((s,i)=>`<label class="row">${s}<input type="checkbox" ${Device.setting(i)?'checked':''} onchange="Device.configure(${i},this.checked)"></label>`).join(''):''}
  <button class="primary" onclick="Device.check(true)">检查更新</button>
  <small>${window.Device&&Device.lastCheck()?'上次检查 '+new Date(Number(Device.lastCheck())).toLocaleString():'尚未检查'}</small>

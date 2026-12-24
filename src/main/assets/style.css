@@ -72,3 +72,24 @@ dialog{width:min(90vw,380px);border:none;border-radius:20px;background:#fffaf1;c
 .energyDays{max-height:260px;overflow:auto}.energyDays p,.energyMetrics{overflow-wrap:anywhere}.energyDays b{flex:none}
 .energyDays .row{border-bottom:1px solid #efe9da}
 .energyMetrics b{font-size:17px}
+
+body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body input,body textarea,body [contenteditable=true]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+img{-webkit-user-drag:none}
+.cropDialog{width:min(96vw,520px);max-width:96vw;max-height:96vh;padding:16px;overscroll-behavior:contain}
+.cropDialog::backdrop{background:#152310b8}
+.cropTabs,.cropPreviews{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:8px 0;gap:4px}
+.cropDialog button{font-size:13px;padding:9px 3px}
+.cropTabs button[aria-pressed=true]{background:#506e37;color:white}
+.cropStage,.cropPreviews .photo{height:auto;border-radius:12px;background:#e9e2d2}
+.cropStage{touch-action:none;margin:auto}
+.cropStage:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent calc(100% - 1px),#ffffffa6 0),linear-gradient(transparent calc(100% - 1px),#ffffffa6 0);background-size:33.333% 33.333%}
+.cropDialog img{pointer-events:none}
+.cropDialog input[type=range]{width:60%;padding:0}
+.cropPreviews{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cropPreviews button{display:flex;flex-direction:column;justify-content:space-between;gap:6px;align-items:center;border-radius:13px}
+.cropPreviews button[aria-pressed=true]{background:#e4ebd6}
+.cropPreviews .photo{width:100%}
+.cropTools{border-block:1px solid #e9e2d2;margin-bottom:6px}
+.cropDialog .primary{margin:0;padding:12px;font-size:15px}
+.cropDialog #followCrop{flex:none}

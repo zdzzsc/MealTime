@@ -134,6 +134,7 @@ function startDay(db,key){
  meals.forEach((_,i)=>recommend(db,key,i))
 }
 function valid(o){
+ const checkCrop=typeof module!=='undefined'?require('./crop').validCrop:validCrop
  const id=Number.isSafeInteger,str=x=>typeof x==='string',bool=x=>typeof x==='boolean'
  const list=(a,n)=>Array.isArray(a)&&a.every(i=>id(i)&&i>=0&&i<n)
  const arr=(a,f)=>Array.isArray(a)&&a.every(f)
@@ -143,7 +144,7 @@ function valid(o){
  return validGoals(o)&&arr(o.labels,t=>str(t)&&t.trim()&&t.length<=40)&&cap(o.capacity)&&cap(o.dataCap)&&id(o.weight)&&o.weight>=1&&o.weight<=10&&id(o.calorieTarget)&&o.calorieTarget>=0&&o.calorieTarget<=10000&&id(o.calorieTolerance)&&o.calorieTolerance<=100&&
  bool(o.rerollConfirm)&&bool(o.autoFold)&&arr(o.folds,x=>x===null||bool(x))&&arr(o.categories,str)&&arr(o.plans,a=>arr(a,str)&&a.length<=100)&&o.plans.length===3&&
  arr(o.randomSets,bool)&&o.randomSets.length===3&&arr(o.groups,g=>str(g.name)&&[0,1,2].includes(g.i)&&arr(g.ids,id))&&[0,3,5,7].includes(o.days)&&Array.isArray(o.dishes)&&
- new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&str(d.cat)&&validServing(d)&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,o.labels.length)&&
+ new Set(o.dishes.map(d=>d.id)).size===o.dishes.length&&o.dishes.every(d=>id(d.id)&&d.id>0&&str(d.name)&&d.name.trim()&&str(d.note)&&str(d.cat)&&validServing(d)&&(d.crop===undefined||checkCrop(d.crop))&&bool(d.fav)&&list(d.slots,3)&&d.slots.length&&list(d.tags,o.labels.length)&&
  (d.pic===null||(id(d.pic)&&d.pic>=0&&d.pic<9)||(str(d.pic)&&(/^[a-f0-9]{64}[.]jpg$/.test(d.pic)||/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(d.pic)))))&&
  o.history&&Object.getPrototypeOf(o.history)===Object.prototype&&Object.entries(o.history).every(([k,a])=>/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(a)&&a.length===3&&a.every(m=>arr(m,r=>id(r.id)&&str(r.name)&&str(r.cat)&&bool(r.ate)&&bool(r.lock)&&(r.food===undefined||validServing(r.food)))))
 }

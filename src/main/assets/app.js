@@ -41,9 +41,13 @@ function render(){
  nav.innerHTML=[0,1,2,5,3].map(i=>`<button class="${page===i?'active':''}" onclick="go(${i})"><svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${["首页","菜谱库","日历","我的","","统计"][i]}</button>`).join('')
  ;[home,library,calendar,settings,editor,statistics][page]()
 }
-function photo(d){
+function photo(d,view='square'){
  if(!d||d.pic===null)return '🍲'
- if(typeof d.pic==='string')return `<img loading="lazy" src="${d.pic.startsWith("data:")?d.pic:"https://photos.local/"+d.pic}">`
+ if(typeof d.pic==='string'){
+  const src=esc(d.pic.startsWith('data:')?d.pic:'https://photos.local/'+d.pic)
+  if(view!=='original'&&d.crop)return cropTag(src,frameFor(d.crop,view))
+  return `<img draggable="false" src="${src}">`
+ }
  let i=d.pic
  return `<img class="tile" src="food.png" style="left:${151-101*(i%3)}%;top:50%;margin-top:${101-101*Math.floor(i/3)}%">`
 }
@@ -65,7 +69,7 @@ function edit(id,i=filter){
 function editor(){
  main.innerHTML=`<header><button onclick="go(originPage)">← 返回</button><h2>${dish(draft.id)?'编辑':'添加'}菜品</h2><button class="danger" onclick="removeDish()">${dish(draft.id)?'删除':''}</button></header>
  <div class="photo" style="height:210px;border-radius:18px" onclick="pendingPhoto=draft.id;window.Device?Device.selectOriginal():$('#file').click()">${photo(draft)}<span class="badge">📷 选择图片</span></div><input hidden id="file" type="file" accept="image/*" onchange="picture(this.files[0])">
- ${typeof draft.pic==="string"?chip("查看原图","viewPhoto()"):""} ${dish(draft.id)?detail(draft.id):""}<label>菜品名称</label><input maxlength="36" value="${esc(draft.name)}" oninput="draft.name=this.value" placeholder="例如 番茄炒蛋">
+ ${typeof draft.pic==="string"?chip("调整裁剪","openCrop()")+chip("查看原图","viewPhoto()"):""} ${dish(draft.id)?detail(draft.id):""}<label>菜品名称</label><input maxlength="36" value="${esc(draft.name)}" oninput="draft.name=this.value" placeholder="例如 番茄炒蛋">
  ${foodFields(draft)}
  <label>适用餐次（可多选）</label><div class="wrap">${meals.map((s,i)=>chip(s,"mark('slots',"+i+",this)",draft.slots.includes(i))).join('')}</div>
  <label>菜品分类</label><div class="wrap">${["",...db.categories].map((c,i)=>chip(esc(c||"未分类"),"draft.cat=['',...db.categories]["+i+"];editor()",draft.cat===c)).join("")}${chip("＋ 分类","categoryBox()")}</div><label>偏好标签</label><div class="wrap">${db.labels.map((s,i)=>chip(esc(s),"mark('tags',"+i+",this)",draft.tags.includes(i))).join('')}${chip('＋ 标签','labelBox()')}</div>
@@ -77,8 +81,8 @@ async function picture(file){
  const obj=draft,url=URL.createObjectURL(file),btn=$('#submit');btn.disabled=true
  try{
  let img=new Image();img.src=url;await img.decode()
- const reader=new FileReader();obj.pic=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)})
- if(page===4&&draft===obj)editor()
+ const reader=new FileReader();const name=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)})
+ if(page===4&&draft===obj)newPicture(name)
  }catch(e){info('图片无法读取，请更换图片')}finally{btn.disabled=false;URL.revokeObjectURL(url)}
 }
 function updateMenu(){
